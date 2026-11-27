@@ -31,12 +31,12 @@
 
 ## ✨ Key Features
 
-- 📁 **Cloud Document Storage** — Upload and manage multi-format documents (PDF, DOCX, XLSX, CSV, Markdown, TXT) up to 50MB. File binaries stream straight to **AWS S3** via presigned URLs without bottlenecking the backend server.
-- 🔍 **Semantic & Vector Document Search** — Beyond exact keywords: documents are indexed as high-dimensional vector embeddings, enabling natural language search across titles, tags, and document contents.
-- 🧠 **Conversational Q&A with Swan AI (RAG)** — Select up to 5 documents and chat with **Swan AI**. Powered by Retrieval-Augmented Generation (RAG) and Google Gemini, delivering token-by-token streaming responses (SSE) grounded in your documents with verifiable citation pills.
-- ⚡ **Fail-Open Answer Caching with Redis** — Repeated queries resolve instantly through an Upstash Redis REST cache. Cache keys dynamically bind to corpus revisions, guaranteeing instant invalidation whenever documents are updated.
-- 🎨 **Modern, Responsive MUI Interface** — Clean single-page application crafted in React 19 and Material UI (MUI 9), featuring light/dark mode, real-time backend health indicators, and zero external CSS overhead.
-- 🛡️ **Verified Authentication & Multi-Tenant Security** — Cryptographically secured with Argon2id password hashing, short-lived JWT bearer tokens, and row-level tenant isolation. Registration enforces two-step email verification via 6-digit OTPs delivered via **Resend**, backed by ephemeral Redis staging (10-minute TTL) and atomic Lua-scripted brute-force protection.
+- **Direct Cloud Storage:** Upload multi-format files (PDF, DOCX, XLSX, CSV, Markdown, TXT) up to 50 MB directly to AWS S3 Storage via presigned URLs without server bottlenecks.
+- **Semantic Document Search:** Search documents by natural language meaning across titles, tags, and descriptions using dense vector embeddings, with automatic SQL keyword fallback.
+- **Swan AI Grounded Q&A:** Select up to 5 indexed documents and receive token-by-token streamed answers via Server-Sent Events (SSE) with verifiable source citations.
+- **Corpus-Revisioned Caching:** Serve repeat queries instantly through a fail-open Redis Cache whose keys automatically invalidate whenever documents are re-indexed.
+- **Modern MUI Interface:** Responsive React 19 and Material UI (MUI 9) single-page workspace featuring light/dark themes and live backend health indicators.
+- **OTP & Multi-Tenant Security:** Protected by Argon2id password hashing, short-lived JWTs, Resend email OTP verification via atomic Redis checks, login rate limiting, and strict tenant isolation.
 
 ---
 
@@ -53,130 +53,70 @@
 
 ---
 
-## 🏛️ High-Level Architecture
+## 🧠 Swan AI RAG Architecture & Pattern
 
-```text
-┌────────────────────────────────────────────────────────────────────────┐
-│                   React 19 + MUI Client (SPA)                          │
-│                     Hosted on Vercel Edge CDN                          │
-└───────────────────────────────────┬────────────────────────────────────┘
-                                    │ HTTPS (Bearer JWT / SSE Stream)
-                                    ▼
-┌────────────────────────────────────────────────────────────────────────┐
-│                      AWS EC2 Host (Ubuntu Linux)                       │
-│  ┌──────────────────────────────────────────────────────────────────┐  │
-│  │                    Nginx Reverse Proxy (:80)                     │  │
-│  │        (proxy_buffering off; client_max_body_size 50M)           │  │
-│  └────────────────────────────────┬─────────────────────────────────┘  │
-│                                   │ HTTP (127.0.0.1:8000)              │
-│  ┌────────────────────────────────▼─────────────────────────────────┐  │
-│  │               FastAPI Backend Container (Docker)                 │  │
-│  │   • Auth & Security (Argon2id + JWT)                             │  │
-│  │   • Transactional Email OTP (Resend API)                         │  │
-│  │   • S3 Presigned URL Provisioning                                │  │
-│  │   • Document Ingestion, PyMuPDF Parsing & Chunking               │  │
-│  │   • RAG Orchestrator & SSE Token Streaming                       │  │
-│  └────────────────────────────────┬─────────────────────────────────┘  │
-└───────────────────────────────────┼────────────────────────────────────┘
-                                    │
-        ┌───────────────────────────┼───────────────────────────┐
-        ▼                           ▼                           ▼
- ┌──────────────┐            ┌──────────────┐            ┌──────────────┐
- │   AWS RDS    │            │ Qdrant Cloud │            │ Redis Cloud  │
- │ (MySQL 8.0)  │            │(Vector Store)│            │(Upstash REST)│
- │ • Users/Auth │            │• Doc Vectors │            │• OTP Staging │
- │ • File Meta  │            │• Chunks (768d│            │• Rate Limits │
- │ • Chunks/Rev │            │  Cosine)     │            │• Answer Cache│
- └──────────────┘            └──────────────┘            └──────────────┘
-        │                           │
-        ▼                           ▼
- ┌──────────────┐            ┌──────────────────────────────────────────┐
- │    AWS S3    │            │            Google Gemini API             │
- │(Object Store)│            │ • Embeddings: gemini-embedding-2 (768d)  │
- │ • Raw Files  │            │ • Generation: gemini-3.1-flash-lite      │
- │ • Presigned  │            │   (Dynamic multi-model fallback chain)   │
- │   PUT / GET  │            └──────────────────────────────────────────┘
- └──────────────┘
+**RAG Architecture & Pattern:** **Advanced RAG — Eager Versioned Indexing + Two-Stage Retrieve-and-Hydrate with Fail-Open Corpus-Revisioned Caching**
+
+```mermaid
+flowchart TD
+    subgraph Ingestion["Async Ingestion & Versioned Indexing"]
+        direction TB
+        S3["AWS S3 Storage"] -->|"1. Bounded Read"| Extract["Text Extraction & Cleaning"]
+        Extract -->|"2. Sliding-Window Chunks"| Stage["Chunk Staging"]
+        Stage -->|"Store Source Text"| MySQL_I["MySQL DB"]
+        Stage -->|"3. Embed Chunks"| Embed_I["Gemini AI Embeddings"]
+        Embed_I -->|"4. Upsert Vector Pointers"| Qdrant_I["Qdrant Vector DB"]
+        Qdrant_I -->|"5. Verify & Cut Over Version"| MySQL_I
+    end
+
+    subgraph Query["Online Query & Grounded Generation"]
+        direction TB
+        Req["User Question"] -->|"1. Validate Scope"| API["FastAPI Backend"]
+        API -->|"2. Check Revisioned Key"| Redis["Redis Cache"]
+        Redis -->|Hit| UI["React UI"]
+        Redis -->|Miss| Embed_Q["Gemini AI Embeddings"]
+        Embed_Q -->|"3. Tenant-Filtered Search"| Qdrant_Q["Qdrant Vector DB"]
+        Qdrant_Q -->|"4. Hydrate Active Text"| MySQL_Q["MySQL DB"]
+        MySQL_Q -->|"5. Dedupe, Cap & Budget"| Filter["Context Filter & Guard"]
+        Filter -->|No Evidence| Abstain["Safe Abstention"]
+        Abstain --> UI
+        Filter -->|"6. Grounded Stream"| Gen["Gemini AI Generation"]
+        Gen -->|"7. Verify Citations"| Cite["Citation Validator"]
+        Cite -->|"Cache Answer"| Redis
+        Cite -->|"Stream & Sources"| UI
+    end
 ```
+
+- **Eager Versioned Indexing:** Documents are parsed across formats, split into 800-word overlapping chunks, staged in MySQL DB, and embedded into Qdrant Vector DB with an atomic version cutover so queries never hit partial indexes.
+- **Two-Stage Retrieve-and-Hydrate:** Qdrant Vector DB stores lightweight vector pointers only, while MySQL DB serves as the source of truth—hydrating verified text in rank order before deduplicating, capping per-file hits, and enforcing a token budget.
+- **Fail-Open Caching & Grounded Guardrails:** Corpus-revisioned Redis Cache keys invalidate automatically on re-indexing; uncached queries abstain when evidence is insufficient, stream via multi-model Gemini AI fallback, and strip invalid citations post-generation.
 
 ---
 
-## 🔄 How the Application Works
+## 🏛️ Swan Drive High-Level Architecture
 
-```text
- [User / Browser]
-        │
-        ├─► 1. Upload & Store ────────► [AWS S3] (Presigned PUT) + [MySQL] (Metadata)
-        │
-        ├─► 2. Process & Index ───────► [FastAPI Worker] ──► [PyMuPDF Chunker] ──► [Qdrant Cloud] (768d)
-        │
-        └─► 3. Ask Swan AI (Query) ───► [Redis Cache] ──(Hit)──► Instant Stream
-                                             │ (Miss)
-                                             ├──► [Qdrant Cloud] (Retrieve Top-K Chunks)
-                                             ├──► [MySQL] (Hydrate Verified Text)
-                                             └──► [Gemini LLM] (SSE Grounded Stream + Citations)
+```mermaid
+flowchart TD
+    User["User"] --> Edge["Vercel Edge CDN & React UI"]
+    Edge -->|"Direct Presigned Upload / View"| S3["AWS S3 Storage"]
+    Edge -->|"HTTPS API & SSE Stream"| EC2
+
+    subgraph EC2["AWS EC2 Cloud"]
+        direction TB
+        Nginx["Nginx Reverse Proxy"] --> API["FastAPI Backend"]
+    end
+
+    API -->|"Users, Metadata & Chunks"| MySQL["MySQL DB"]
+    API -->|"Read Document Bytes"| S3
+    API -->|"Vector Search & Upserts"| Qdrant["Qdrant Vector DB"]
+    API -->|"Cache, OTP & Rate Limits"| Redis["Redis Cache"]
+    API -->|"Embeddings & Generation"| Gemini["Gemini AI"]
+    API -->|"Verification OTPs"| Resend["Resend Email"]
 ```
 
-1. **Upload & Store:** When a user uploads a document, the frontend requests a secure presigned upload URL from FastAPI and streams the binary directly to **AWS S3**. The backend never buffers heavy files, maintaining high throughput. Document metadata is registered in **AWS RDS MySQL**.
-
-2. **Index & Embed:** An asynchronous background worker extracts the document text (preserving page coordinates), normalizes formatting, and splits text into 800-word sliding windows (100-word overlap). Vectors are generated via `gemini-embedding-2` and upserted into **Qdrant Cloud** with a zero-downtime versioned cutover.
-
-3. **Search & Ask Swan AI:** Users can search files semantically or pick up to 5 documents to query with **Swan AI**. The orchestrator checks **Upstash Redis** for a cached response; on a cache miss, it retrieves the most relevant chunks from Qdrant, hydrates clean text from MySQL, and prompts **Google Gemini** to stream back citation-backed answers via Server-Sent Events (SSE).
-
----
-
-## 📁 Project Folder Structure
-
-```text
-swan-drive/
-├── backend/                              # FastAPI backend application
-│   ├── alembic/                          # Database migration scripts & configurations
-│   │   ├── versions/                     # Versioned schema migration files
-│   │   └── env.py                        # Alembic migration environment runner
-│   ├── app/                              # Main application package
-│   │   ├── apis/routes/                  # API endpoints (auth, document, search, rag, system)
-│   │   ├── auth/                         # Authentication dependencies & user lookup
-│   │   ├── core/                         # Configuration settings & cryptographic security
-│   │   ├── database/                     # SQLAlchemy engine, session maker & ORM models
-│   │   ├── schemas/                      # Pydantic validation schemas & domain enums
-│   │   ├── scripts/                      # Evaluation and operational smoke test scripts
-│   │   ├── services/                     # Business logic modules
-│   │   │   ├── AI/                       # Qdrant client & vector operations
-│   │   │   ├── AWS/                      # S3 presigned URL generation & storage ops
-│   │   │   ├── cache/                    # Upstash Redis REST cache client
-│   │   │   ├── email/                    # Resend transactional email OTP service
-│   │   │   └── rag/                      # RAG ingestion, chunking, embeddings & query orchestrator
-│   │   │       └── extractors/           # Multi-format document parsers (PDF, DOCX, tables, text)
-│   │   ├── utils/                        # Rate limiting and helper utilities
-│   │   └── workers/                      # Background indexing & recovery workers
-│   ├── data/                             # Standardized evaluation test cases & reports
-│   ├── streamlit_app/                    # Streamlit inspection & evaluation dashboard
-│   ├── tests/                            # Automated test suite (unit, integration & AI-test)
-│   ├── alembic.ini                       # Alembic CLI configuration
-│   ├── Dockerfile                        # Backend production container specification
-│   ├── main.py                           # FastAPI entrypoint, middleware & lifespan
-│   ├── pyproject.toml                    # Python project packaging specifications
-│   └── requirements.txt                  # Pinned Python package dependencies
-├── frontend/                             # React 19 + Vite frontend application
-│   ├── public/                           # Static assets, icons & favicons
-│   ├── src/                              # Frontend source code
-│   │   ├── apis/                         # Axios client, auth, files & RAG SSE APIs
-│   │   ├── assets/                       # Brand logo, hero graphics & SVG media
-│   │   ├── components/                   # Reusable MUI presentation components
-│   │   ├── context/                      # React context (document selection state)
-│   │   ├── pages/                        # Swan Drive (VaultPage), KnowledgeBase (Swan AI), Auth & Landing
-│   │   ├── services/                     # Pure domain logic, token persistence & validators
-│   │   ├── App.jsx                       # Root routing & authentication state manager
-│   │   ├── main.jsx                      # Vite React 19 DOM mount point
-│   │   └── theme.js                      # Custom Material UI theme & design tokens
-│   ├── index.html                        # Single-page application HTML entrypoint
-│   ├── package.json                      # Frontend scripts and npm dependencies
-│   ├── vercel.json                       # Edge rewrite proxy configuration
-│   └── vite.config.js                    # Vite build configuration
-├── others/                               # Configuration templates & environments
-│   └── .env.example                      # Example environment variables template
-└── docker-compose.yml                    # Multi-container local & production orchestration
-```
+- **Edge-to-Cloud Compute:** The React UI runs globally on Vercel Edge CDN, routing API and SSE streaming calls to a containerized FastAPI Backend behind Nginx on AWS EC2 Cloud while sending file binaries directly to AWS S3 Storage.
+- **Decoupled Relational & Vector Stores:** MySQL DB manages users, file metadata, and staged document chunks, paired with Qdrant Vector DB for tenant-isolated 768-dimensional cosine similarity search.
+- **Managed AI, Caching & Messaging:** Gemini AI handles embeddings and streaming generation, Redis Cache provides fail-open answer caching, OTP staging, and login rate limiting, and Resend Email delivers verification codes.
 
 ---
 
