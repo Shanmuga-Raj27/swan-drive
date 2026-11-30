@@ -30,7 +30,7 @@ botocore==1.43.82
     # via
     #   boto3
     #   s3transfer
-certifi==2026.7.22
+certifi==2026.11.20
     # via
     #   httpcore
     #   httpx
@@ -266,7 +266,7 @@ tzdata==2026.3 ; sys_platform == 'emscripten' or sys_platform == 'win32'
     #   psycopg
 upstash-redis==1.9.0
     # via personal-knowledge-base
-urllib3==2.7.0
+urllib3==2.8.0
     # via
     #   botocore
     #   qdrant-client
