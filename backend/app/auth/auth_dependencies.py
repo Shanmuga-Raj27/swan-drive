@@ -7,7 +7,7 @@ Provides reusable functions to verify JWT tokens and fetch the current user.
 from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
+import jwt
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -92,7 +92,7 @@ async def get_current_user(
             raise credentials_exception
 
         token_data = TokenData(user_id=user_id)
-    except JWTError:
+    except jwt.PyJWTError:
         raise credentials_exception
 
     # Step 6: User exists in database
