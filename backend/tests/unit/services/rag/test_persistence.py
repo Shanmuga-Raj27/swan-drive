@@ -402,13 +402,18 @@ class TestActivateRagIndexVersion:
         processed = _make_processed_document(chunk_count=1)
         stage_document_chunks(db_session, file, processed)
 
-        before = datetime.now(timezone.utc).replace(tzinfo=None)
+        before = datetime.now(timezone.utc)
         activate_rag_index_version(db_session, file, index_version=1, indexed_chunk_count=1)
-        after = datetime.now(timezone.utc).replace(tzinfo=None)
+        after = datetime.now(timezone.utc)
 
         db_session.refresh(file)
         assert file.indexing_completed_at is not None
-        assert before <= file.indexing_completed_at <= after
+        completed_at = (
+            file.indexing_completed_at.replace(tzinfo=timezone.utc)
+            if file.indexing_completed_at.tzinfo is None
+            else file.indexing_completed_at
+        )
+        assert before <= completed_at <= after
 
 
 class TestBuildChunkIdIntegration:

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     )
 
     DATABASE_URL: str
+    DIRECT_URL: str | None = None
     AWS_ACCESS_KEY_ID: str
     AWS_SECRET_ACCESS_KEY: str
     AWS_REGION: str = "eu-north-1"
@@ -48,10 +49,12 @@ class Settings(BaseSettings):
     RESEND_FROM_EMAIL: str 
 
     # Performance & Reliability Pool & Concurrency Controls
-    DATABASE_POOL_SIZE: int = 20
-    DATABASE_MAX_OVERFLOW: int = 40
+    DATABASE_POOL_SIZE: int = 5
+    DATABASE_MAX_OVERFLOW: int = 5
     DATABASE_POOL_TIMEOUT: int = 30
-    DATABASE_POOL_RECYCLE: int = 1800
+    DATABASE_POOL_RECYCLE: int = 300
+    DATABASE_USE_NULL_POOL: bool = False
+    DATABASE_SSL_MODE: str | None = None
     GEMINI_API_TIMEOUT_SECONDS: float = 15.0
     MAX_CONCURRENT_EMBEDDING_TASKS: int = 5
 
@@ -114,12 +117,24 @@ class Settings(BaseSettings):
     RAG_QDRANT_COLLECTION: str | None = None
     RAG_QDANT_COLLECTION: str | None = None
 
-    @field_validator("AWS_ENDPOINT_URL", mode="before")
+    @field_validator("AWS_ENDPOINT_URL", "DIRECT_URL", "DATABASE_SSL_MODE", mode="before")
     @classmethod
     def empty_endpoint_to_none(cls, v):
-        """Convert empty/whitespace endpoint values to None so boto3 uses the default AWS endpoint."""
+        """Convert empty/whitespace optional string settings to None."""
         if isinstance(v, str) and not v.strip():
             return None
+        return v
+
+    @field_validator("DATABASE_URL", "DIRECT_URL", mode="after")
+    @classmethod
+    def normalize_postgres_driver_url(cls, v: str | None) -> str | None:
+        """Ensure postgres:// or postgresql:// URLs use SQLAlchemy's psycopg (v3) dialect."""
+        if not v:
+            return v
+        if v.startswith("postgres://"):
+            return "postgresql+psycopg://" + v[len("postgres://"):]
+        if v.startswith("postgresql://"):
+            return "postgresql+psycopg://" + v[len("postgresql://"):]
         return v
 
     @model_validator(mode="after")

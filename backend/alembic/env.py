@@ -23,10 +23,15 @@ from app.database import db_models
 env_path = os.path.join(os.path.dirname(__file__), "..", "..", "others", ".env")
 load_dotenv(env_path)
 
-# Update database url dynamically from environment variable
-db_url = os.getenv("DATABASE_URL")
+# Update database url dynamically from environment variable.
+# Prefer DIRECT_URL (e.g. db.prisma.io direct TCP) over pooled DATABASE_URL for migrations.
+db_url = os.getenv("DIRECT_URL") or os.getenv("DATABASE_URL")
 if db_url:
-    config.set_main_option("sqlalchemy.url", db_url)
+    if db_url.startswith("postgres://"):
+        db_url = "postgresql+psycopg://" + db_url[len("postgres://"):]
+    elif db_url.startswith("postgresql://"):
+        db_url = "postgresql+psycopg://" + db_url[len("postgresql://"):]
+    config.set_main_option("sqlalchemy.url", db_url.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

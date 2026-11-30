@@ -9,15 +9,9 @@ from sqlalchemy import Column, Integer, String, BigInteger, DateTime, ForeignKey
 from sqlalchemy.sql import func
 from sqlalchemy.orm import relationship
 
-try:
-    from sqlalchemy.dialects.mysql import MEDIUMTEXT, BIGINT
-    # Use Text with MySQL variant for SQLite compatibility
-    ChunkTextType = Text().with_variant(MEDIUMTEXT, "mysql")
-    # Use Integer for SQLite, BigInteger for MySQL
-    ChunkIdType = Integer().with_variant(BIGINT, "mysql")
-except ImportError:
-    ChunkTextType = Text
-    ChunkIdType = Integer
+# Use Text() (unlimited in PostgreSQL/SQLite) and BigInteger with SQLite PK variant
+ChunkTextType = Text()
+ChunkIdType = BigInteger().with_variant(Integer, "sqlite")
 
 from app.database import Base
 from app.schemas.enums import FileStatus, IndexingStatus

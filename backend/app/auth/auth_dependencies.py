@@ -8,6 +8,7 @@ from typing import Optional
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database.db_models import User
@@ -29,7 +30,8 @@ def get_user_by_email(db: Session, email: str) -> Optional[User]:
     Returns:
         The User object if found, otherwise None.
     """
-    return db.query(User).filter(User.email == email).first()
+    clean_email = email.lower().strip()
+    return db.query(User).filter(func.lower(User.email) == clean_email).first()
 
 
 def get_user_by_id(db: Session, user_id: int) -> Optional[User]:

@@ -138,10 +138,10 @@ async def recover_and_backfill_unindexed_files():
                         IndexingStatus.FAILED.value,
                         IndexingStatus.INDEXING.value,
                     ]),
-                    FileMetadata.is_indexed == False,
+                    FileMetadata.is_indexed.is_(False),
                 ),
                 or_(
-                    FileMetadata.next_retry_at == None,
+                    FileMetadata.next_retry_at.is_(None),
                     FileMetadata.next_retry_at <= now_utc,
                 )
             )

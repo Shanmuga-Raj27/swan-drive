@@ -8,6 +8,8 @@ from datetime import datetime
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 from pydantic.config import ConfigDict
 
+from app.schemas.enums import IndexingStatus
+
 
 class FileUploadRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -45,7 +47,7 @@ class FileMetadataSchema(BaseModel):
     description: Optional[str] = None
     tags: Optional[str] = Field(None, max_length=50)
     is_indexed: bool = Field(False, alias="isIndexed")
-    indexing_status: str = Field("pending", alias="indexingStatus")
+    indexing_status: str = Field(IndexingStatus.PENDING.value, alias="indexingStatus")
     index_version: int = Field(1, alias="indexVersion")
     userid: int = Field(..., alias="userId")
     created_at: datetime = Field(..., alias="createdAt")

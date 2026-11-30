@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from sqlalchemy import create_engine, text, event
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker, declarative_base
+from sqlalchemy.pool import NullPool
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
@@ -17,19 +18,46 @@ logger = logging.getLogger(__name__)
 # Read database URL from validated settings
 DATABASE_URL = settings.DATABASE_URL
 
+# Prisma Postgres pooled endpoint (pooled.db.prisma.io) runs PgBouncer in transaction
+# mode, which requires NullPool and disabling psycopg server-side prepared statements.
+_use_null_pool = settings.DATABASE_USE_NULL_POOL or ("pooled.db.prisma.io" in DATABASE_URL)
+
+_connect_args: dict = {}
+if DATABASE_URL.startswith("postgresql"):
+    _connect_args["connect_timeout"] = 10
+    if settings.DATABASE_SSL_MODE:
+        _connect_args["sslmode"] = settings.DATABASE_SSL_MODE
+    elif "db.prisma.io" in DATABASE_URL and "sslmode=" not in DATABASE_URL:
+        _connect_args["sslmode"] = "require"
+    if _use_null_pool:
+        _connect_args["prepare_threshold"] = None
+
+_engine_kwargs: dict = {
+    "pool_pre_ping": True,
+}
+if _connect_args:
+    _engine_kwargs["connect_args"] = _connect_args
+
+if _use_null_pool:
+    _engine_kwargs["poolclass"] = NullPool
+else:
+    _engine_kwargs.update(
+        {
+            "pool_size": settings.DATABASE_POOL_SIZE,
+            "max_overflow": settings.DATABASE_MAX_OVERFLOW,
+            "pool_timeout": settings.DATABASE_POOL_TIMEOUT,
+            "pool_recycle": settings.DATABASE_POOL_RECYCLE,
+        }
+    )
+
 # Create SQLAlchemy engine with connection health pre-ping and parameterized pooling
-engine = create_engine(
-    DATABASE_URL,
-    pool_pre_ping=True,
-    pool_size=settings.DATABASE_POOL_SIZE,
-    max_overflow=settings.DATABASE_MAX_OVERFLOW,
-    pool_timeout=settings.DATABASE_POOL_TIMEOUT,
-    pool_recycle=settings.DATABASE_POOL_RECYCLE,
-)
+engine = create_engine(DATABASE_URL, **_engine_kwargs)
 
 
 @event.listens_for(engine, "checkout")
 def receive_pool_checkout(dbapi_conn, connection_record, connection_proxy):
+    if not hasattr(engine.pool, "size"):
+        return
     max_overflow = getattr(engine.pool, "_max_overflow", 0)
     total_capacity = engine.pool.size() + max_overflow
     checked_out = engine.pool.checkedout()

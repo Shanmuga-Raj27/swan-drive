@@ -185,7 +185,12 @@ def activate_rag_index_version(
     if indexed_chunk_count != chunk_count:
         raise ValueError("Cannot activate before every chunk is indexed.")
 
-    state = db.get(UserCorpusState, file.userid)
+    state = (
+        db.query(UserCorpusState)
+        .filter(UserCorpusState.user_id == file.userid)
+        .with_for_update()
+        .first()
+    )
     if state is None:
         state = UserCorpusState(user_id=file.userid, corpus_revision=0)
         db.add(state)
