@@ -33,7 +33,7 @@ Swan Drive was designed to bridge the gap between simple tutorial apps and produ
 You do **not** need years of professional experience to participate. Whether you are fixing a typo, improving a UI interaction, or proposing an architecture optimization, your curiosity and contributions are welcome.
 
 ### Accessible Local Setup & Free Tiers
-Contributors can set up and run the entire stack locally with **zero cost** using free developer tiers (Backblaze B2, Upstash Redis, Qdrant Cloud, local MySQL, Gemini API, and Resend). No credit card is required.
+Contributors can set up and run the entire stack locally with **zero cost** using free developer tiers (Backblaze B2, Upstash Redis, Qdrant Cloud, local PostgreSQL or Prisma Postgres, Gemini API, and Resend). No credit card is required.
 
 For complete step-by-step instructions on git cloning, configuring `others/.env`, and running both backend and frontend, see the [Local Setup Guide](./local-setup-guide.md).
 
@@ -50,7 +50,7 @@ Swan Drive uses a focused, modern technology stack:
 | **Frontend UI** | React 19, Vite, Material UI (MUI 9) | Responsive Single-Page Application (SPA) with custom design tokens and dynamic views. |
 | **Networking & State** | Axios, React Context | Centralized API communication, JWT handling, and shared cross-component selection state. |
 | **Backend Framework** | Python 3.12, FastAPI, Pydantic | Asynchronous REST endpoints, schema validation, and SSE streaming. |
-| **Relational Database** | MySQL 8.0, SQLAlchemy 2, Alembic | Structured data for users, document metadata, and staged document chunks. |
+| **Relational Database** | PostgreSQL (Prisma Postgres), SQLAlchemy 2, Alembic | Structured data for users, document metadata, and staged document chunks. |
 | **Vector Database** | Qdrant Cloud | High-performance vector indexing and semantic retrieval (768-dimensional Cosine similarity). |
 | **AI & Embeddings** | Google Gemini API (Google GenAI SDK) | Document embeddings (`gemini-embedding-2`) and conversational answer generation (`gemini-3.1-flash-lite`). |
 | **Cache & Ephemeral Data** | Upstash Redis (REST) | Fast RAG answer caching, OTP staging, and rate limiting. |
@@ -61,9 +61,9 @@ Swan Drive uses a focused, modern technology stack:
 
 ## 🔄 How Swan Drive Works
 
-1. **Direct Upload:** The client requests a presigned URL from FastAPI and uploads file binaries directly to object storage. File metadata is saved in MySQL.
+1. **Direct Upload:** The client requests a presigned URL from FastAPI and uploads file binaries directly to object storage. File metadata is saved in PostgreSQL.
 2. **Background Ingestion:** Background workers extract text from uploaded files, clean formatting, partition text into overlapping chunks, generate vector embeddings, and upsert them to Qdrant.
-3. **Conversational Query:** When querying Swan AI, the backend retrieves relevant text chunks from Qdrant, hydrates verified text from MySQL, and streams citation-backed answers from Google Gemini directly to the client via Server-Sent Events.
+3. **Conversational Query:** When querying Swan AI, the backend retrieves relevant text chunks from Qdrant, hydrates verified text from PostgreSQL, and streams citation-backed answers from Google Gemini directly to the client via Server-Sent Events.
 
 ---
 

@@ -15,7 +15,7 @@ All third-party cloud services required to run Swan Drive locally offer **100% f
 | **Qdrant Cloud** | 1 GB free vector cluster | High-dimensional vector storage & semantic search |
 | **Google Gemini API** | Free tier rate limits | Document embeddings (`gemini-embedding-2`) and RAG generation (`gemini-3.5-flash-lite`) |
 | **Resend** | 3,000 emails/month free | Transactional 6-digit OTP registration emails |
-| **Local MySQL** | Free, runs on your machine | Relational database for users, files, and chunks |
+| **Local PostgreSQL / Prisma Postgres** | Free locally or Prisma Postgres free tier | Relational database for users, files, and chunks |
 
 ---
 
@@ -27,7 +27,7 @@ Before getting started, make sure you have the following installed on your machi
 2. **Python 3.12+:** The backend runtime.
 3. **`uv`:** Ultra-fast Python package and environment manager.
 4. **Node.js (v18+ or v20+) & npm:** The frontend JavaScript runtime.
-5. **MySQL 8.0:** Running locally on port `3306` (native service or Docker container).
+5. **PostgreSQL:** Running locally on port `5432` (native service or Docker container), or a free-tier **Prisma Postgres** cloud database.
 
 ---
 
@@ -126,12 +126,20 @@ VITE_API_URL=http://localhost:8000
 ```
 *(You can generate a random secret key with `openssl rand -hex 32`).*
 
-#### 2. Local MySQL Database
-Ensure a database named `personal_knowledge_base` exists in your local MySQL instance:
+#### 2. PostgreSQL Database (Local or Prisma Postgres)
+Ensure a database (e.g., `your_DB_name`) exists in your local PostgreSQL instance (or create a free-tier database on Prisma Postgres):
 
 Configure your connection string:
 ```env
-DATABASE_URL=mysql+pymysql://your_username:your_mysql_password@localhost:3306/personal_knowledge_base
+# Local PostgreSQL:
+DATABASE_URL=postgresql+psycopg://your_username:your_password@localhost:5432/your_DB_name
+DIRECT_URL=
+DATABASE_USE_NULL_POOL=false
+
+# Or Prisma Postgres Cloud (use pooled URL for DATABASE_URL and direct URL for DIRECT_URL):
+# DATABASE_URL=postgresql+psycopg://your_user:your_password@pooled.db.prisma.io:5432/postgres?sslmode=require
+# DIRECT_URL=postgresql+psycopg://your_user:your_password@db.prisma.io:5432/postgres?sslmode=require
+# DATABASE_USE_NULL_POOL=false
 ```
 
 #### 3. Backblaze B2 Storage (Using Exact AWS Variable Names)
@@ -203,7 +211,7 @@ uv sync
 This automatically sets up a virtual environment and installs all pinned dependencies.
 
 ### 2. Run Database Migrations
-Run Alembic migrations to create all database tables in your local MySQL instance:
+Run Alembic migrations to create all database tables in your PostgreSQL database:
 ```bash
 uv run alembic upgrade head
 ```
@@ -253,7 +261,7 @@ npm run dev
 
 ## 🛠️ Common Troubleshooting Tips
 
-- **MySQL Connection Error (`Access denied` or `Connection refused`):** Ensure your MySQL service is running locally on port `3306` and that the database name, username, and password in `DATABASE_URL` match your MySQL setup.
+- **PostgreSQL Connection Error (`connection refused` or `authentication failed`):** Ensure your PostgreSQL service is running locally on port `5432` (or that `DATABASE_URL` / `DIRECT_URL` use `postgresql+psycopg://` with `?sslmode=require` for Prisma Postgres) and that the database name, username, and password match.
 - **Resend OTP Error (`403 Forbidden` / `Validation error`):** Ensure `RESEND_FROM_EMAIL` is set to `onboarding@resend.dev` and that the recipient email address matches your Resend account email.
 - **Backblaze B2 Presigned URL Issues:** Ensure your application key has read/write permissions for the specific bucket, and verify that `AWS_ENDPOINT_URL` begins with `https://`.
 - **CORS Errors:** The backend is preconfigured to permit origins from `http://localhost:5173` and `http://127.0.0.1:5173`. Make sure the frontend is running on port `5173`.

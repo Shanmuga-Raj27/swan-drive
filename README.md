@@ -46,9 +46,9 @@
 | :--- | :--- | :--- |
 | **Frontend** | **React 19**, **Vite**, **Material UI (MUI 9)**, **Axios** | Single-page app (SPA), custom MUI design tokens, JWT interceptors, and Server-Sent Events (SSE) streaming consumer. |
 | **Backend** | **Python 3.12**, **FastAPI**, **Uvicorn / Gunicorn**, **Pydantic** | High-performance asynchronous REST API, request schema validation, streaming endpoints, and background task workers. |
-| **Auth & Email** | **Resend API**, **Argon2id (`pwdlib`)**, **JWT (`python-jose`)** | Transactional OTP email delivery via Resend REST API; Argon2id password hashing and JWT bearer token issuance. |
+| **Auth & Email** | **Resend API**, **Argon2id**, **JWT (`PyJWT`)** | Transactional OTP email delivery via Resend REST API; Argon2id password hashing and JWT bearer token issuance. |
 | **AI / RAG & Vectors** | **Google GenAI SDK**, **Gemini API**, **Qdrant Cloud**, **PyMuPDF** | Vector embeddings via `gemini-embedding-2` (768d Cosine), streaming generation via Gemini multi-model fallback (`gemini-3.1-flash-lite`), and PDF parsing. |
-| **Database & Cache** | **AWS RDS MySQL 8.0**, **SQLAlchemy 2**, **Alembic**, **Upstash Redis** | Relational user/file metadata and chunk staging with connection pooling; serverless REST-based fail-open query caching (24h TTL), ephemeral OTP staging (10m TTL), and login rate limiting. |
+| **Database & Cache** | **Prisma Postgres (PostgreSQL)**, **SQLAlchemy 2**, **Alembic**, **Upstash Redis** | Relational user/file metadata and chunk staging with PgBouncer transaction pooling (`psycopg`); serverless REST-based fail-open query caching (24h TTL), ephemeral OTP staging (10m TTL), and login rate limiting. |
 | **Cloud & DevOps** | **AWS EC2 (`t3.micro`)**, **AWS S3**, **Vercel Edge**, **Docker & Compose**, **Nginx** | Containerized backend deployment behind Nginx reverse proxy, client-direct S3 presigned transfers, and Vercel edge reverse-proxy rewrites. |
 
 ---
@@ -60,18 +60,18 @@
        │
        ├─► 1. Sign In & OTP ───► [FastAPI] ──► [Resend] + [Redis Cache]
        │
-       ├─► 2. Upload File ─────► [AWS S3 Storage] + [MySQL DB]
+       ├─► 2. Upload File ─────► [AWS S3 Storage] + [PostgreSQL DB]
        │
-       ├─► 3. Async Indexing ──► [MySQL DB] ──► [Gemini AI] ──► [Qdrant]
+       ├─► 3. Async Indexing ──► [PostgreSQL DB] ──► [Gemini AI] ──► [Qdrant]
        │
        └─► 4. Search & Swan AI ► [Redis Cache] ──(Hit)──► Instant Stream
                                       │ (Miss)
-                                      └─► [Qdrant] ─► [MySQL] ─► [Gemini AI]
+                                      └─► [Qdrant] ─► [PostgreSQL] ─► [Gemini AI]
 ```
 
-- **Verified Onboarding & Direct Upload:** Users register with Resend email OTP verification staged in Redis Cache, then upload files directly to AWS S3 Storage via presigned URLs while storing metadata in MySQL DB.
+- **Verified Onboarding & Direct Upload:** Users register with Resend email OTP verification staged in Redis Cache, then upload files directly to AWS S3 Storage via presigned URLs while storing metadata in PostgreSQL DB.
 - **Background Extraction & Indexing:** Confirming an upload triggers async workers to update metadata vectors and extract, chunk, and embed document text via Gemini AI into Qdrant Vector DB.
-- **Fast Search & Grounded Chat:** Queries check Redis Cache first; on a miss, Qdrant Vector DB retrieves matching chunks, MySQL DB hydrates verified text, and Gemini AI streams citation-backed answers.
+- **Fast Search & Grounded Chat:** Queries check Redis Cache first; on a miss, Qdrant Vector DB retrieves matching chunks, PostgreSQL DB hydrates verified text, and Gemini AI streams citation-backed answers.
 
 ---
 
@@ -88,7 +88,7 @@ flowchart TD
         Nginx["Nginx Reverse Proxy"] --> API["FastAPI Backend"]
     end
 
-    API -->|"Users, Metadata & Chunks"| MySQL["MySQL DB"]
+    API -->|"Users, Metadata & Chunks"| Postgres["PostgreSQL DB (Prisma Postgres)"]
     API -->|"Read Document Bytes"| S3
     API -->|"Vector Search & Upserts"| Qdrant["Qdrant Vector DB"]
     API -->|"Cache, OTP & Rate Limits"| Redis["Redis Cache"]
@@ -97,7 +97,7 @@ flowchart TD
 ```
 
 - **Edge-to-Cloud Compute:** The React UI runs globally on Vercel Edge CDN, routing API and SSE streaming calls to a containerized FastAPI Backend behind Nginx on AWS EC2 Cloud while sending file binaries directly to AWS S3 Storage.
-- **Decoupled Relational & Vector Stores:** MySQL DB manages users, file metadata, and staged document chunks, paired with Qdrant Vector DB for tenant-isolated 768-dimensional cosine similarity search.
+- **Decoupled Relational & Vector Stores:** PostgreSQL DB (Prisma Postgres) manages users, file metadata, and staged document chunks, paired with Qdrant Vector DB for tenant-isolated 768-dimensional cosine similarity search.
 - **Managed AI, Caching & Messaging:** Gemini AI handles embeddings and streaming generation, Redis Cache provides fail-open answer caching, OTP staging, and login rate limiting, and Resend Email delivers verification codes.
 
 ---
