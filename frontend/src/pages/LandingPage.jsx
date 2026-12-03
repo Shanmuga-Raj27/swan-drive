@@ -31,7 +31,6 @@ import MenuIcon from '@mui/icons-material/Menu'
 import CloseIcon from '@mui/icons-material/Close'
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined'
-import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined'
 import GitHubIcon from '@mui/icons-material/GitHub'
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
@@ -484,10 +483,10 @@ export default function LandingPage({ onLoginClick, onRegisterClick, themeMode, 
               Project Status & Guidelines
             </Typography>
             <Typography variant="h2" sx={{ fontSize: { xs: '1.9rem', sm: '2.4rem' }, mt: 0.5, mb: 1.5 }}>
-              Experimental Preview & Operating Schedule
+              Experimental Preview & Guidelines
             </Typography>
             <Typography variant="body1" sx={{ color: theme.palette.text.secondary, maxWidth: 680, mx: 'auto' }}>
-              Important operational details, availability hours, and data handling guidelines for the current beta phase.
+              Important operational details and data handling guidelines for the current beta phase.
             </Typography>
           </Box>
 
@@ -555,75 +554,6 @@ export default function LandingPage({ onLoginClick, onRegisterClick, themeMode, 
                     </Box>
                     <Typography variant="body2" sx={{ color: theme.palette.text.secondary, lineHeight: 1.65 }}>
                       Swan Drive is currently in an early experimental stage. Some features may be incomplete, and you may encounter unexpected bugs or temporary service interruptions. We are continuously working to improve the application.
-                    </Typography>
-                  </Box>
-                </Box>
-              </CardContent>
-            </Card>
-
-            {/* Card B: Service Availability */}
-            <Card
-              sx={{
-                borderRadius: '14px',
-                border: `1px solid ${theme.palette.divider}`,
-                backgroundColor: theme.palette.background.paper,
-                p: { xs: 0.5, sm: 1 },
-              }}
-            >
-              <CardContent sx={{ p: { xs: 2, sm: 2.5 }, '&:last-child': { pb: { xs: 2, sm: 2.5 } } }}>
-                <Box
-                  sx={{
-                    display: 'flex',
-                    flexDirection: { xs: 'column', sm: 'row' },
-                    alignItems: { xs: 'flex-start', sm: 'center' },
-                    gap: { xs: 1.5, sm: 2.5 },
-                  }}
-                >
-                  <Box
-                    sx={{
-                      width: 44,
-                      height: 44,
-                      borderRadius: '10px',
-                      backgroundColor: isDark ? 'rgba(255, 107, 0, 0.15)' : '#FFF5EE',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      color: '#FF6B00',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <ScheduleOutlinedIcon />
-                  </Box>
-
-                  <Box sx={{ flex: 1 }}>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        flexWrap: 'wrap',
-                        gap: 1,
-                        mb: 0.8,
-                      }}
-                    >
-                      <Typography variant="h6" sx={{ fontSize: '1.1rem', fontWeight: 700 }}>
-                        Service Availability
-                      </Typography>
-                      <Chip
-                        label="Daily 9:30 AM – 4:00 PM IST"
-                        size="small"
-                        sx={{
-                          height: 22,
-                          fontSize: '0.7rem',
-                          fontWeight: 600,
-                          backgroundColor: isDark ? 'rgba(255, 107, 0, 0.15)' : '#FFF0E6',
-                          color: '#FF6B00',
-                          border: '1px solid rgba(255, 107, 0, 0.3)',
-                        }}
-                      />
-                    </Box>
-                    <Typography variant="body2" sx={{ color: theme.palette.text.secondary, lineHeight: 1.65 }}>
-                      To manage infrastructure costs during the experimental phase, the backend service operates daily from 9:30 AM to 4:00 PM IST (Asia/Kolkata). The application may be unavailable outside these hours.
                     </Typography>
                   </Box>
                 </Box>

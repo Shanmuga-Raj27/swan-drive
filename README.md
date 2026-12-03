@@ -22,11 +22,6 @@
 
 </div>
 
-> `NOTE:`
-> **Live Demo Backend Schedule:**  
-> The frontend client is hosted 24/7 on **Vercel Edge CDN**. Due to AWS free-tier credit limits, the backend compute instance on **AWS EC2** is active daily from **9:30 AM to 4:00 PM IST (`Asia/Kolkata`)**.  
-> If you visit outside these operational hours and find the backend paused, feel free to reach out directly via [Email](mailto:rshanmugaraj11@gmail.com) or [LinkedIn](https://www.linkedin.com/in/shanmugaraj27) to spin it up or schedule a live walkthrough!
-
 ---
 
 ## ✨ Key Features
