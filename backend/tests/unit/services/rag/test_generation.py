@@ -162,6 +162,7 @@ def slow_retry(monkeypatch):
     """Keep settings small so tests don't sleep with real 2^n backoff."""
     monkeypatch.setattr(gen_mod.settings, "RAG_MAX_RETRIES", 2)
     monkeypatch.setattr(gen_mod.settings, "RAG_BACKOFF_BASE", 0.01)
+    monkeypatch.setattr(gen_mod.settings, "GEMINI_GENERATION_MODEL", "model-a,model-b")
 
 
 class TestGenerationRetry:

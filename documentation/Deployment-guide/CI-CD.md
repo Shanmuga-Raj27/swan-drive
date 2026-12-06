@@ -184,7 +184,6 @@ jobs:
           AWS_REGION: eu-north-1
           S3_BUCKET_NAME: dummy-bucket
           GEMINI_API_KEY: ""
-          GEMINI_GENERATION_MODEL: gemini-3.1-flash-lite
         run: uv run pytest -v
 
   frontend-checks:
