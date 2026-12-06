@@ -1,10 +1,32 @@
 # Swan Drive — Local Setup & Contributor Guide
 
-Welcome to the **Swan Drive Local Setup Guide**! This document provides a step-by-step walkthrough for setting up, configuring, and running the entire Swan Drive stack on your local machine for development and testing.
+Welcome to the **Swan Drive Local Setup Guide**! For the main contributor entry point (branching, coding rules, testing, and PR checklist), see the **[Contributing Guide](../../CONTRIBUTING.md)**.
 
 ---
 
-## 💡 Free-Tier Guarantee: No Credit Card Required
+## 🔀 Two Ways to Run Swan Drive Locally
+
+You can run the entire **Swan Drive** stack at **zero cost** using either of these two supported setups:
+
+| Setup Option | Best For | Services Used | Env Template | Guide |
+| :--- | :--- | :--- | :--- | :--- |
+| **Option 1: Full Local Docker Setup (Recommended)** | Fastest onboarding with **no external accounts** needed for DB, storage, vector DB, cache, or OTP emails | Docker (`postgres`, `qdrant`, `redis`, `minio`) via [`docker-compose.local.yml`](../../docker-compose.local.yml) + optional `--profile fullstack` backend | [`others/.env.local.example`](../../others/.env.local.example) | **[Contributing Guide](../../CONTRIBUTING.md)** |
+| **Option 2: Free-Tier Cloud Setup** | Contributors who prefer not to run Docker containers for Qdrant, Redis, or S3 storage | Local/Prisma PostgreSQL + Backblaze B2 + Upstash Redis + Qdrant Cloud + Resend | [`others/.env.example`](../../others/.env.example) | **Walkthrough below** |
+
+> **Note on AI Features:** In both setups, authentication, file upload/view/delete, and SQL keyword fallback search work without a Gemini key. Add a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com) to enable semantic vector search and **Swan AI** RAG Q&A.
+
+### Quick Start for Option 1 (Full Local Docker Setup)
+
+```bash
+cp others/.env.local.example others/.env
+docker compose -f docker-compose.local.yml up -d
+```
+
+Then run Alembic migrations and start the backend (`cd backend && uv sync && uv run alembic upgrade head && uv run uvicorn main:app --host 127.0.0.1 --port 8000 --reload`) and frontend (`cd frontend && npm ci && npm run dev`), or run `docker compose -f docker-compose.local.yml --profile fullstack up -d --build` to containerize the backend too. See the **[Contributing Guide](../../CONTRIBUTING.md)** for full details and local `console` / `dev_fixed` OTP instructions.
+
+---
+
+## 💡 Option 2: Free-Tier Cloud Setup (No Credit Card Required)
 
 All third-party cloud services required to run Swan Drive locally offer **100% free tiers with no credit card required**:
 
@@ -112,6 +134,10 @@ The backend loads configuration from `others/.env`. A complete template is provi
 ### Step 1: Create Your `.env` File
 From the repository root:
 ```bash
+# For Option 1 (Local Docker via docker-compose.local.yml):
+cp others/.env.local.example others/.env
+
+# Or for Option 2 (Free-Tier Cloud Services below):
 cp others/.env.example others/.env
 ```
 

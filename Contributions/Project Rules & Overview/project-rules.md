@@ -15,9 +15,9 @@ To ensure that the codebase remains clean, maintainable, and reliable for all le
 
 ## 🛠️ Local Development & Setup
 
-Swan Drive can be run locally at **zero cost** using free developer tiers (no credit card required).
+Swan Drive can be run locally at **zero cost**—either fully locally with Docker (`docker-compose.local.yml`) or using free developer cloud tiers (no credit card required).
 
-For step-by-step instructions, refer to the dedicated **[Local Setup Guide](./local-setup-guide.md)**.
+For step-by-step instructions, start with the **[Contributing Guide](../../CONTRIBUTING.md)** or refer to the **[Local Setup Guide](./local-setup-guide.md)**.
 
 ---
 

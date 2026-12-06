@@ -28,7 +28,7 @@ Whether you specialize in React components, design systems, responsive layouts, 
 
 ## 🛠️ Frontend Quick Start
 
-For full repository setup, git workflow, and backend services, see the comprehensive **[Local Setup Guide](../Project%20Rules%20&%20Overview/local-setup-guide.md)**.
+For full repository setup, git workflow, and backend services, see the **[Contributing Guide](../../CONTRIBUTING.md)** (recommended local Docker setup) or the **[Local Setup Guide](../Project%20Rules%20&%20Overview/local-setup-guide.md)** (Docker or free-tier cloud setup).
 
 - **Install Dependencies:** Inside `frontend/`, run `npm ci`
 - **Start Development Server:** Run `npm run dev` (starts on `http://localhost:5173`)

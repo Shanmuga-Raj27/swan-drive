@@ -33,9 +33,9 @@ Swan Drive was designed to bridge the gap between simple tutorial apps and produ
 You do **not** need years of professional experience to participate. Whether you are fixing a typo, improving a UI interaction, or proposing an architecture optimization, your curiosity and contributions are welcome.
 
 ### Accessible Local Setup & Free Tiers
-Contributors can set up and run the entire stack locally with **zero cost** using free developer tiers (Backblaze B2, Upstash Redis, Qdrant Cloud, local PostgreSQL or Prisma Postgres, Gemini API, and Resend). No credit card is required.
+Contributors can set up and run the entire stack locally with **zero cost**—either fully locally with Docker via `docker-compose.local.yml` or using free developer cloud tiers (Backblaze B2, Upstash Redis, Qdrant Cloud, local PostgreSQL or Prisma Postgres, Gemini API, and Resend). No credit card is required.
 
-For complete step-by-step instructions on git cloning, configuring `others/.env`, and running both backend and frontend, see the [Local Setup Guide](./local-setup-guide.md).
+For complete step-by-step instructions on git cloning, configuring `others/.env`, and running both backend and frontend, see the **[Contributing Guide](../../CONTRIBUTING.md)** and the **[Local Setup Guide](./local-setup-guide.md)**.
 
 Developers are also welcome to leverage any AI tools, coding assistants, and the Playwright MCP server to accelerate testing and development, provided they do so with caution and verify all changes against project standards.
 
@@ -71,7 +71,8 @@ Swan Drive uses a focused, modern technology stack:
 
 Swan Drive is actively developed and continuously improving. Features, documentation, and architecture patterns will evolve over time. We invite you to explore the other guides in this directory to get started:
 
-- [`local-setup-guide.md`](./local-setup-guide.md) — Step-by-step local development setup, free-tier services, and execution commands.
+- [`CONTRIBUTING.md`](../../CONTRIBUTING.md) — Canonical contributor quick start (local Docker setup, coding rules, tests, and PR checklist).
+- [`local-setup-guide.md`](./local-setup-guide.md) — Local development setup comparing full Docker vs. free-tier cloud services.
 - [`project-rules.md`](./project-rules.md) — Contributor expectations, coding standards, and pull request guidelines.
 - [`frontend-guide.md`](../Frontend%20guide/frontend-guide.md) — Frontend architecture, Material UI design standards, and responsive UI conventions.
 - [`security-guide.md`](../Security%20guide/security-guide.md) — Responsible security reviews, reporting procedures, and testing guidelines.

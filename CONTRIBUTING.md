@@ -34,8 +34,8 @@ Run the entire backing infrastructure locally using [`docker-compose.local.yml`]
 Contributors must always work on a dedicated **feature branch**—never commit directly to or open PRs from `main`.
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/Personal_Knowledge_Base.git
-cd Personal_Knowledge_Base
+git clone https://github.com/YOUR_GITHUB_USERNAME/swan-drive.git
+cd swan-drive
 git remote add upstream https://github.com/Shanmuga-Raj27/swan-drive.git
 
 git switch main

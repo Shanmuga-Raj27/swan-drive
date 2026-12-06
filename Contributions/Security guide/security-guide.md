@@ -57,7 +57,7 @@ When evaluating Swan Drive for security vulnerabilities, please adhere strictly 
 
 1. **Protect User Privacy:** Never attempt to access, modify, download, or expose data belonging to other users. Conduct all testing exclusively using your own test accounts and test documents.
 2. **No Destructive Testing:** Do not perform Denial of Service (DoS) attacks, brute-force floods, or any testing that degrades the availability or performance of shared infrastructure.
-3. **Safe Local Testing:** We encourage running and testing the application locally in an isolated development environment whenever possible.
+3. **Safe Local Testing:** We encourage running and testing the application locally in an isolated development environment whenever possible—see the **[Contributing Guide](../../CONTRIBUTING.md)** (local Docker stack) or the **[Local Setup Guide](../Project%20Rules%20&%20Overview/local-setup-guide.md)**.
 4. **No Public Disclosure Before Remediation:** Do not publicly disclose or publish details of suspected vulnerabilities or exploitable proof-of-concepts before maintainers have had an opportunity to investigate and address the issue.
 5. **No Secrets in Reports:** Never publish private credentials, API keys, passwords, or personally identifiable information in public issues, forums, or discussions.
 
