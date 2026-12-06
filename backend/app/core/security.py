@@ -77,7 +77,9 @@ def create_access_token(*, user_id: int, email: Optional[str] = None, expires_de
 
 
 def generate_otp() -> str:
-    """Generate a cryptographically secure 6-digit numeric OTP string."""
+    """Generate a 6-digit numeric OTP string (fixed code only in non-prod dev_fixed mode)."""
+    if settings.APP_ENV in ("development", "test") and settings.OTP_DELIVERY_MODE == "dev_fixed":
+        return settings.DEV_FIXED_OTP
     return f"{secrets.randbelow(900000) + 100000}"
 
 

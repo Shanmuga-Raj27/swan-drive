@@ -7,13 +7,11 @@ do not block backend startup or disrupt primary search functionality.
 """
 import logging
 import threading
-from typing import Optional, Any
+from typing import Optional, Any, Union
 
 import httpx
-
-# Old direct Redis client import:
-# from redis.asyncio import Redis
-# from redis.exceptions import RedisError
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 
 from app.core.config import settings
 
@@ -124,29 +122,33 @@ class UpstashRedisRestClient:
         await self.aclose()
 
 
-# _redis_client: Optional[Redis] = None
-_redis_client: Optional[UpstashRedisRestClient] = None
+_redis_client: Optional[Union[Redis, UpstashRedisRestClient]] = None
 _redis_lock = threading.Lock()
 
 
-def get_redis_client() -> UpstashRedisRestClient:
-    """Retrieve or initialize the global singleton Upstash Redis client instance with thread safety."""
+def get_redis_client() -> Union[Redis, UpstashRedisRestClient]:
+    """Retrieve or initialize the global singleton Redis client instance with thread safety.
+
+    Uses standard TCP ``redis.asyncio.Redis`` when ``REDIS_URL`` is configured
+    (e.g., local Docker Redis), otherwise uses ``UpstashRedisRestClient``.
+    """
     global _redis_client
     if _redis_client is None:
         with _redis_lock:
             if _redis_client is None:
-                # Old Redis initialization:
-                # _redis_client = Redis.from_url(
-                #     settings.REDIS_URL,
-                #     socket_timeout=settings.REDIS_SOCKET_TIMEOUT_SECONDS,
-                #     socket_connect_timeout=settings.REDIS_CONNECT_TIMEOUT_SECONDS,
-                #     decode_responses=True,
-                # )
-                _redis_client = UpstashRedisRestClient(
-                    rest_url=settings.UPSTASH_REDIS_REST_URL,
-                    rest_token=settings.UPSTASH_REDIS_REST_TOKEN,
-                    timeout=getattr(settings, "UPSTASH_REDIS_REST_TIMEOUT_SECONDS", 2.0),
-                )
+                if settings.REDIS_URL:
+                    _redis_client = Redis.from_url(
+                        settings.REDIS_URL,
+                        socket_timeout=settings.REDIS_SOCKET_TIMEOUT_SECONDS,
+                        socket_connect_timeout=settings.REDIS_CONNECT_TIMEOUT_SECONDS,
+                        decode_responses=True,
+                    )
+                else:
+                    _redis_client = UpstashRedisRestClient(
+                        rest_url=settings.UPSTASH_REDIS_REST_URL,
+                        rest_token=settings.UPSTASH_REDIS_REST_TOKEN,
+                        timeout=getattr(settings, "UPSTASH_REDIS_REST_TIMEOUT_SECONDS", 2.0),
+                    )
     return _redis_client
 
 
@@ -163,29 +165,33 @@ async def close_redis_client() -> None:
 
 
 async def ping_redis() -> bool:
+    """Health check guard for Redis connectivity.
 
-    """Health check guard for Upstash Redis connectivity.Fails open: if Redis is disabled or unreachable, logs a warning and returns False so application startup and core non-cached operations continue without interruption"""
+    Fails open: if Redis is disabled, unconfigured, or unreachable, logs a warning
+    and returns False so application startup and core non-cached operations continue.
+    """
     if not settings.RAG_CACHE_ENABLED:
         logger.info("RAG caching is disabled in configuration (RAG_CACHE_ENABLED=False).")
         return False
 
-    if not settings.UPSTASH_REDIS_REST_URL or not settings.UPSTASH_REDIS_REST_TOKEN:
-        logger.warning("Upstash Redis REST credentials not configured; RAG cache will be skipped.")
+    using_tcp_redis = bool(settings.REDIS_URL)
+    if not using_tcp_redis and (
+        not settings.UPSTASH_REDIS_REST_URL or not settings.UPSTASH_REDIS_REST_TOKEN
+    ):
+        logger.warning("Redis credentials not configured; RAG cache will be skipped.")
         return False
 
     try:
         r_client = get_redis_client()
         pong = await r_client.ping()
         if pong:
-            logger.info("Upstash Redis cache service connected successfully (%s).", settings.UPSTASH_REDIS_REST_URL)
+            target = settings.REDIS_URL if using_tcp_redis else settings.UPSTASH_REDIS_REST_URL
+            logger.info("Redis cache service connected successfully (%s).", target)
             return True
         return False
-    # except RedisError as exc:
-    #     logger.warning("Redis unavailable; RAG cache will be skipped: %s", str(exc))
-    #     return False
-    except UpstashRedisError as exc:
-        logger.warning("Upstash Redis unavailable; RAG cache will be skipped: %s", str(exc))
+    except (RedisError, UpstashRedisError) as exc:
+        logger.warning("Redis unavailable; RAG cache will be skipped: %s", str(exc))
         return False
     except Exception as exc:
-        logger.warning("Unexpected error checking Upstash Redis status; RAG cache will be skipped: %s", str(exc))
+        logger.warning("Unexpected error checking Redis status; RAG cache will be skipped: %s", str(exc))
         return False

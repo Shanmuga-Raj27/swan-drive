@@ -101,6 +101,9 @@ flowchart TD
 
 Contributions, feedback, and suggestions are warmly welcomed! Whether you're fixing a bug, proposing a new feature, improving documentation, or optimizing RAG retrieval:
 
+- Read the **[Contributing & Local Setup Guide](CONTRIBUTING.md)** to spin up PostgreSQL, Qdrant, Redis, and MinIO locally with `docker-compose.local.yml` (no cloud accounts required for core workflows).
+- Review the detailed topic guides in [`Contributions/`](Contributions/).
+
 1. **Fork** the repository
 2. **Create** your feature branch (`git checkout -b feature/amazing-feature`)
 3. **Commit** your changes (`git commit -m 'Add some amazing feature'`)

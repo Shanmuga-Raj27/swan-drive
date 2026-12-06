@@ -51,3 +51,41 @@ def test_invalid_qdrant_distance():
     with pytest.raises(ValidationError) as exc_info:
         Settings(QDRANT_DISTANCE="EUCLIDEAN")
     assert "QDRANT_DISTANCE must be COSINE" in str(exc_info.value)
+
+
+def test_local_dev_settings_allow_empty_cloud_keys():
+    """Test that local development mode allows empty Qdrant/Resend keys and normalizes blanks to None."""
+    local_settings = Settings(
+        APP_ENV="development",
+        OTP_DELIVERY_MODE="console",
+        RESEND_API_KEY="",
+        QDRANT_HOST="http://localhost:6333",
+        QDRANT_API_KEY="",
+        REDIS_URL="redis://localhost:6379/0",
+        S3_PUBLIC_ENDPOINT_URL="   ",
+    )
+    assert local_settings.QDRANT_API_KEY is None
+    assert local_settings.S3_PUBLIC_ENDPOINT_URL is None
+    assert local_settings.REDIS_URL == "redis://localhost:6379/0"
+
+
+def test_production_forbids_dev_otp_modes():
+    """Test fail-closed validation blocking console/dev_fixed OTP modes in production."""
+    for mode in ("console", "dev_fixed"):
+        with pytest.raises(ValidationError) as exc_info:
+            Settings(APP_ENV="production", OTP_DELIVERY_MODE=mode)
+        assert "OTP_DELIVERY_MODE must be 'resend' when APP_ENV is 'production'" in str(exc_info.value)
+
+
+def test_production_requires_resend_api_key():
+    """Test fail-closed validation requiring RESEND_API_KEY in production resend mode."""
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(APP_ENV="production", OTP_DELIVERY_MODE="resend", RESEND_API_KEY="")
+    assert "RESEND_API_KEY is required in production" in str(exc_info.value)
+
+
+def test_invalid_dev_fixed_otp_rejected():
+    """Test that DEV_FIXED_OTP must be a 6-digit numeric string."""
+    with pytest.raises(ValidationError) as exc_info:
+        Settings(APP_ENV="development", OTP_DELIVERY_MODE="dev_fixed", DEV_FIXED_OTP="12345")
+    assert "DEV_FIXED_OTP must be a 6-digit numeric string" in str(exc_info.value)

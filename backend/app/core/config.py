@@ -5,6 +5,7 @@ Application settings loaded from environment variables.
 Uses Pydantic Settings for validation and type safety.
 """
 from pathlib import Path
+from typing import Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -21,12 +22,17 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
+    APP_ENV: Literal["production", "development", "test"] = "production"
+    OTP_DELIVERY_MODE: Literal["resend", "console", "dev_fixed"] = "resend"
+    DEV_FIXED_OTP: str = "123456"
+
     DATABASE_URL: str
     DIRECT_URL: str | None = None
     AWS_ACCESS_KEY_ID: str
     AWS_SECRET_ACCESS_KEY: str
     AWS_REGION: str = "eu-north-1"
     AWS_ENDPOINT_URL: str | None = None
+    S3_PUBLIC_ENDPOINT_URL: str | None = None
     S3_BUCKET_NAME: str
     S3_PRESIGNED_URL_EXPIRY: int = 3600
     CORS_ORIGINS: list[str] = [
@@ -36,17 +42,15 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
     GEMINI_API_KEY: str | None = None
-    # Qdrant Cloud configuration (loaded from .env — no local defaults)
-    # QDRANT_HOST: str = "http://localhost:6333"  # local Docker Qdrant (disabled)
-    QDRANT_HOST: str
-    QDRANT_API_KEY: str
+    QDRANT_HOST: str = "http://localhost:6333"
+    QDRANT_API_KEY: str | None = None
     QDRANT_COLLECTION_NAME: str = "document_vault"
     VITE_API_URL: str = "http://localhost:8000"
     SECRET_KEY: str
 
     # Resend Email Configuration for OTP Verification
-    RESEND_API_KEY: str 
-    RESEND_FROM_EMAIL: str 
+    RESEND_API_KEY: str = ""
+    RESEND_FROM_EMAIL: str = "Swan Drive <onboarding@resend.dev>"
 
     # Performance & Reliability Pool & Concurrency Controls
     DATABASE_POOL_SIZE: int = 5
@@ -60,7 +64,9 @@ class Settings(BaseSettings):
 
     # RAG embedding settings
     GEMINI_EMBEDDING_MODEL: str = "gemini-embedding-2"
-    GEMINI_GENERATION_MODEL: str 
+    GEMINI_GENERATION_MODEL: str = (
+        "gemini-3.1-flash-lite,gemini-3.5-flash-lite,gemini-2.5-flash-lite,gemini-3-flash,gemma-4-26b-a4b-it"
+    )
     EMBEDDING_DIMENSIONS: int = Field(default=768, ge=1)
 
     # Qdrant RAG collection
@@ -82,12 +88,13 @@ class Settings(BaseSettings):
     RAG_MAX_TOP_K: int = Field(default=20, ge=1)
     RAG_SCORE_THRESHOLD: float = Field(default=0.35, ge=0.0, le=1.0)
 
-    # Redis cache — TTL extended to 24h so same query/file hits across
-    # browser sessions within a day; corpus_revision still invalidates on re-index.
+    # Redis cache — supports both standard TCP REDIS_URL (local Docker) and
+    # Upstash Redis REST (production serverless). TTL is 24h; corpus_revision
+    # still invalidates on re-index.
     RAG_CACHE_ENABLED: bool = True
-    # REDIS_URL: str = "redis://localhost:6379/0"
-    # REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
-    # REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0
+    REDIS_URL: str | None = None
+    REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
+    REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0
     UPSTASH_REDIS_REST_URL: str = ""
     UPSTASH_REDIS_REST_TOKEN: str = ""
     UPSTASH_REDIS_REST_TIMEOUT_SECONDS: float = 2.0
@@ -117,7 +124,33 @@ class Settings(BaseSettings):
     RAG_QDRANT_COLLECTION: str | None = None
     RAG_QDANT_COLLECTION: str | None = None
 
-    @field_validator("AWS_ENDPOINT_URL", "DIRECT_URL", "DATABASE_SSL_MODE", mode="before")
+    @field_validator("APP_ENV", "OTP_DELIVERY_MODE", mode="before")
+    @classmethod
+    def normalize_lower_enum(cls, v):
+        """Normalize environment and OTP delivery mode strings to lowercase."""
+        if isinstance(v, str):
+            return v.strip().lower()
+        return v
+
+    @field_validator("DEV_FIXED_OTP")
+    @classmethod
+    def validate_dev_fixed_otp(cls, v: str) -> str:
+        """Ensure DEV_FIXED_OTP is strictly a 6-digit numeric string."""
+        cleaned = v.strip()
+        if len(cleaned) != 6 or not cleaned.isdigit():
+            raise ValueError("DEV_FIXED_OTP must be a 6-digit numeric string")
+        return cleaned
+
+    @field_validator(
+        "AWS_ENDPOINT_URL",
+        "S3_PUBLIC_ENDPOINT_URL",
+        "DIRECT_URL",
+        "DATABASE_SSL_MODE",
+        "QDRANT_API_KEY",
+        "REDIS_URL",
+        "GEMINI_API_KEY",
+        mode="before",
+    )
     @classmethod
     def empty_endpoint_to_none(cls, v):
         """Convert empty/whitespace optional string settings to None."""
@@ -139,6 +172,18 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_rag_settings(self) -> "Settings":
+        if self.APP_ENV == "production" and self.OTP_DELIVERY_MODE != "resend":
+            raise ValueError(
+                "OTP_DELIVERY_MODE must be 'resend' when APP_ENV is 'production'"
+            )
+        if (
+            self.APP_ENV == "production"
+            and self.OTP_DELIVERY_MODE == "resend"
+            and not self.RESEND_API_KEY.strip()
+        ):
+            raise ValueError(
+                "RESEND_API_KEY is required in production when OTP_DELIVERY_MODE is 'resend'"
+            )
         if self.EMBEDDING_DIMENSIONS != 768:
             raise ValueError("EMBEDDING_DIMENSIONS must be 768 for gemini-embedding-2")
         if self.RAG_CHUNK_OVERLAP_WORDS >= self.RAG_CHUNK_WORDS:

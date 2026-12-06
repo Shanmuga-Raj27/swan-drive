@@ -24,6 +24,10 @@ class ResendDeliveryError(Exception):
 async def send_otp_email(to_email: str, otp_code: str) -> Dict[str, Any]:
     """Send a 6-digit verification code to the target email address via Resend REST API.
 
+    In non-production environments (`APP_ENV` in `development`/`test`) with
+    `OTP_DELIVERY_MODE` set to `console` or `dev_fixed`, skips external Resend
+    calls and logs the verification code to backend logs.
+
     Args:
         to_email: Recipient email address.
         otp_code: 6-digit numeric verification OTP.
@@ -34,6 +38,19 @@ async def send_otp_email(to_email: str, otp_code: str) -> Dict[str, Any]:
     Raises:
         ResendDeliveryError: If API key is missing or Resend API returns an error status.
     """
+    if settings.OTP_DELIVERY_MODE != "resend":
+        if settings.APP_ENV == "production":
+            raise ResendDeliveryError(
+                "Dev OTP delivery modes are forbidden in production."
+            )
+        logger.warning(
+            "[DEV OTP] mode=%s email=%s otp=%s",
+            settings.OTP_DELIVERY_MODE,
+            to_email,
+            otp_code,
+        )
+        return {"id": f"dev-{settings.OTP_DELIVERY_MODE}"}
+
     if not settings.RESEND_API_KEY:
         logger.error("Cannot send verification email: RESEND_API_KEY is not configured.")
         raise ResendDeliveryError("Email delivery service is not configured (missing RESEND_API_KEY).")

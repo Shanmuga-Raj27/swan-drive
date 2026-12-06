@@ -18,10 +18,12 @@ from app.core.config import settings
 
 @pytest.fixture(autouse=True)
 def reset_s3_singleton():
-    """Reset the S3 client singleton before and after each test."""
+    """Reset the S3 client singletons before and after each test."""
     s3_module._s3_client_instance = None
+    s3_module._s3_presign_client_instance = None
     yield
     s3_module._s3_client_instance = None
+    s3_module._s3_presign_client_instance = None
 
 
 def test_create_presigned_put_url_with_custom_endpoint():
@@ -33,25 +35,61 @@ def test_create_presigned_put_url_with_custom_endpoint():
 
         # Explicitly configure the settings for the test
         original_endpoint = settings.AWS_ENDPOINT_URL
+        original_public = settings.S3_PUBLIC_ENDPOINT_URL
         settings.AWS_ENDPOINT_URL = "https://s3.eu-central-003.backblazeb2.com"
+        settings.S3_PUBLIC_ENDPOINT_URL = None
 
         try:
             result = create_presigned_put_url("test.txt", "text/plain")
-            
-            # Verify boto3.client was called with endpoint_url
-            mock_boto_client.assert_called_once_with(
-                "s3",
-                region_name=settings.AWS_REGION,
-                aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-                aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-                endpoint_url="https://s3.eu-central-003.backblazeb2.com",
-            )
+
+            # Verify boto3.client was called with endpoint_url and path-style Config
+            mock_boto_client.assert_called_once()
+            call_args, call_kwargs = mock_boto_client.call_args
+            assert call_args == ("s3",)
+            assert call_kwargs["region_name"] == settings.AWS_REGION
+            assert call_kwargs["aws_access_key_id"] == settings.AWS_ACCESS_KEY_ID
+            assert call_kwargs["aws_secret_access_key"] == settings.AWS_SECRET_ACCESS_KEY
+            assert call_kwargs["endpoint_url"] == "https://s3.eu-central-003.backblazeb2.com"
+            assert call_kwargs["config"].s3 == {"addressing_style": "path"}
+            assert call_kwargs["config"].signature_version == "s3v4"
             assert result["upload_url"] == "https://s3.eu-central-003.backblazeb2.com/personal-knowledge-base/uploads/test.txt"
             assert "key" in result
             assert result["expires_in"] == settings.S3_PRESIGNED_URL_EXPIRY
         finally:
             # Restore original settings
             settings.AWS_ENDPOINT_URL = original_endpoint
+            settings.S3_PUBLIC_ENDPOINT_URL = original_public
+
+
+def test_presigned_urls_use_s3_public_endpoint_url():
+    """Verify presigned PUT/GET URLs use S3_PUBLIC_ENDPOINT_URL while server ops use AWS_ENDPOINT_URL."""
+    with patch("boto3.client") as mock_boto_client:
+        internal_client = MagicMock()
+        public_client = MagicMock()
+        internal_client.head_object.return_value = {"ContentLength": 120}
+        public_client.generate_presigned_url.side_effect = [
+            "http://localhost:9000/swandrive-local/uploads/test.txt?sig=put",
+            "http://localhost:9000/swandrive-local/uploads/test.txt?sig=get",
+        ]
+        mock_boto_client.side_effect = [public_client, internal_client]
+
+        original_endpoint = settings.AWS_ENDPOINT_URL
+        original_public = settings.S3_PUBLIC_ENDPOINT_URL
+        settings.AWS_ENDPOINT_URL = "http://minio:9000"
+        settings.S3_PUBLIC_ENDPOINT_URL = "http://localhost:9000"
+
+        try:
+            put_res = create_presigned_put_url("test.txt", "text/plain")
+            get_res = create_presigned_get_url("uploads/test.txt")
+
+            assert put_res["upload_url"].startswith("http://localhost:9000/")
+            assert get_res["view_url"].startswith("http://localhost:9000/")
+            assert mock_boto_client.call_count == 2
+            assert mock_boto_client.call_args_list[0].kwargs["endpoint_url"] == "http://localhost:9000"
+            assert mock_boto_client.call_args_list[1].kwargs["endpoint_url"] == "http://minio:9000"
+        finally:
+            settings.AWS_ENDPOINT_URL = original_endpoint
+            settings.S3_PUBLIC_ENDPOINT_URL = original_public
 
 def test_create_presigned_put_url_invalid_mime():
     with pytest.raises(ValueError, match="Unsupported file type"):

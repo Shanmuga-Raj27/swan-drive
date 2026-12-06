@@ -11,6 +11,7 @@ import threading
 from urllib.parse import unquote
 
 import boto3
+from botocore.config import Config
 from botocore.exceptions import ClientError, BotoCoreError
 from fastapi.concurrency import run_in_threadpool
 
@@ -61,7 +62,24 @@ def validate_mime_type(content_type: str) -> bool:
 
 
 _s3_client_instance = None
+_s3_presign_client_instance = None
 _s3_lock = threading.Lock()
+
+
+def _create_boto_s3_client(endpoint_url: str | None):
+    """Create a boto3 S3 client with path-style addressing when a custom endpoint is set."""
+    kwargs = {
+        "region_name": settings.AWS_REGION,
+        "aws_access_key_id": settings.AWS_ACCESS_KEY_ID,
+        "aws_secret_access_key": settings.AWS_SECRET_ACCESS_KEY,
+        "endpoint_url": endpoint_url,
+    }
+    if endpoint_url:
+        kwargs["config"] = Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+        )
+    return boto3.client("s3", **kwargs)
 
 
 def _get_s3_client():
@@ -70,14 +88,21 @@ def _get_s3_client():
     if _s3_client_instance is None:
         with _s3_lock:
             if _s3_client_instance is None:
-                _s3_client_instance = boto3.client(
-                    "s3",
-                    region_name=settings.AWS_REGION,
-                    aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
-                    aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-                    endpoint_url=settings.AWS_ENDPOINT_URL,
-                )
+                _s3_client_instance = _create_boto_s3_client(settings.AWS_ENDPOINT_URL)
     return _s3_client_instance
+
+
+def _get_presign_s3_client():
+    """Retrieve a boto3 S3 client configured with S3_PUBLIC_ENDPOINT_URL for browser presigned URLs."""
+    global _s3_presign_client_instance
+    public_endpoint = settings.S3_PUBLIC_ENDPOINT_URL or settings.AWS_ENDPOINT_URL
+    if public_endpoint == settings.AWS_ENDPOINT_URL:
+        return _get_s3_client()
+    if _s3_presign_client_instance is None:
+        with _s3_lock:
+            if _s3_presign_client_instance is None:
+                _s3_presign_client_instance = _create_boto_s3_client(public_endpoint)
+    return _s3_presign_client_instance
 
 
 def create_presigned_put_url(filename: str, content_type: str) -> dict:
@@ -86,7 +111,7 @@ def create_presigned_put_url(filename: str, content_type: str) -> dict:
         raise ValueError(f"Unsupported file type: {content_type}")
 
     key = generate_safe_key(filename)
-    s3_client = _get_s3_client()
+    s3_client = _get_presign_s3_client()
 
     try:
         response = s3_client.generate_presigned_url(
@@ -129,7 +154,7 @@ def create_presigned_get_url(key: str, expires_in: int = 300) -> dict:
     if not check_object_exists(key):
         raise FileNotFoundError(f"File object with key '{key}' does not exist in storage.")
 
-    s3_client = _get_s3_client()
+    s3_client = _get_presign_s3_client()
     try:
         response = s3_client.generate_presigned_url(
             ClientMethod="get_object",
