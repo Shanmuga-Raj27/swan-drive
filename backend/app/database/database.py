@@ -6,6 +6,7 @@ Loads environment variables, creates the engine, session factory,
 and provides Base metadata for migration autogeneration.
 """
 import logging
+from urllib.parse import parse_qs, urlparse
 from fastapi import FastAPI
 from sqlalchemy import create_engine, text, event
 from sqlalchemy.exc import SQLAlchemyError
@@ -18,19 +19,23 @@ logger = logging.getLogger(__name__)
 # Read database URL from validated settings
 DATABASE_URL = settings.DATABASE_URL
 
+_parsed_db_url = urlparse(DATABASE_URL)
+_db_host = (_parsed_db_url.hostname or "").lower()
+_db_query = parse_qs(_parsed_db_url.query)
+
 # Only disable SQLAlchemy pooling when explicitly requested (e.g., serverless functions).
 # For long-lived FastAPI/Gunicorn workers talking to pooled.db.prisma.io, keeping a small
 # QueuePool reuses warm TLS connections while still disabling psycopg prepared statements
 # for PgBouncer transaction mode.
 _use_null_pool = settings.DATABASE_USE_NULL_POOL
-_is_transaction_pooler = _use_null_pool or ("pooled.db.prisma.io" in DATABASE_URL)
+_is_transaction_pooler = _use_null_pool or (_db_host == "pooled.db.prisma.io")
 
 _connect_args: dict = {}
 if DATABASE_URL.startswith("postgresql"):
     _connect_args["connect_timeout"] = 10
     if settings.DATABASE_SSL_MODE:
         _connect_args["sslmode"] = settings.DATABASE_SSL_MODE
-    elif "db.prisma.io" in DATABASE_URL and "sslmode=" not in DATABASE_URL:
+    elif (_db_host == "db.prisma.io" or _db_host.endswith(".db.prisma.io")) and "sslmode" not in _db_query:
         _connect_args["sslmode"] = "require"
     if _is_transaction_pooler:
         _connect_args["prepare_threshold"] = None

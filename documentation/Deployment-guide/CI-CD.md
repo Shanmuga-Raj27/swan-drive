@@ -1,12 +1,15 @@
 # Swan Drive — Production CI/CD Pipeline Implementation Guide
 
-> **Project Name:** Swan Drive (Personal Knowledge Base)  
-> **Audience:** Junior Backend / Full-Stack Developers  
+> **Project Name:** Swan Drive  
+> **Audience:** Contributors & Backend / Full-Stack Developers  
 > **Frontend Host:** Vercel (Auto-deployed on Git push)  
 > **Backend Host:** AWS EC2 `t3.micro` (Docker Compose + Nginx)  
-> **Database & Cloud:** AWS RDS MySQL, Qdrant Cloud, Upstash Redis, AWS S3  
+> **Database & Cloud:** PostgreSQL (Prisma Postgres), Qdrant Cloud, Upstash Redis, AWS S3 / Backblaze B2, Resend  
 > **CI/CD Platform:** GitHub Actions  
-> **Target Release Strategy:** **Automated CI** (Tests & Quality Checks on push) + **Manual CD** (One-click "Deploy to EC2" button via `workflow_dispatch` when EC2 is started)  
+> **Target Release Strategy:** **Automated CI** (Tests & Quality Checks on PRs/pushes) + **Manual CD** (Optional one-click "Deploy to EC2" button via `workflow_dispatch` when EC2 is started)  
+
+> [!NOTE]
+> **Implementing CI Only First?** You can create **only** `.github/workflows/ci.yml` (Section 1.3) and skip GitHub Secrets (Section 1.2) and `deploy.yml` (Section 1.4) until you are ready for automated EC2 deployments.  
 
 ---
 
@@ -41,20 +44,19 @@
 To protect AWS Free Tier hours and prevent unexpected cloud bills, our architecture separates testing from deployment:
 
 ```text
-  Developer Pushes Code (git push origin main)
+  Developer Pushes Feature Branch & Opens PR to `main`
                    │
                    ▼
 ┌─────────────────────────────────────────────────────────────┐
 │  WORKFLOW 1: Automated CI (Continuous Integration)          │
-│  Trigger: Automatic on every push or pull request           │
+│  Trigger: Automatic on PRs to `main` & branch pushes        │
 │  Runner:  GitHub Cloud Ubuntu Runner (Free, ephemeral)      │
 │                                                             │
 │  • Step 1: Checkout repository code                         │
-│  • Step 2: Set up Python 3.12 environment                   │
-│  • Step 3: Install backend dependencies & verify imports    │
-│  • Step 4: Run backend automated tests (pytest)             │
-│  • Step 5: Set up Node.js 20 environment                    │
-│  • Step 6: Install frontend packages & verify `npm build`   │
+│  • Step 2: Set up Python 3.12 + uv & install via `uv.lock`  │
+│  • Step 3: Verify syntax (`compileall`) & full `pytest`     │
+│  • Step 4: Set up Node.js 20 & `npm ci`                     │
+│  • Step 5: Run Vitest (`npm run test`) & `npm run build`    │
 │                                                             │
 │  🛡️ AWS EC2 IS NEVER CONTACTED (Server stays STOPPED)       │
 └─────────────────────────────────────────────────────────────┘
@@ -105,15 +107,15 @@ GitHub Repo -> Settings -> Secrets and variables -> Actions -> [New repository s
 
 | Secret Name | Value to Enter | Explanation |
 | :--- | :--- | :--- |
-| `EC2_HOST` | `<YOUR_EC2_ELASTIC_IP>` | Your AWS EC2 Elastic IP address (e.g. `16.192.205.239`). |
+| `EC2_HOST` | `<YOUR_EC2_ELASTIC_IP>` | Your AWS EC2 Elastic IP address or API hostname. |
 | `EC2_USER` | `ubuntu` | The default SSH username for Ubuntu instances on AWS. |
 | `EC2_SSH_KEY` | *(Content of your private `.pem` key)* | The full text of your SSH key including the header and footer lines. |
 
-#### How to Copy your SSH Key from Local Kubuntu:
-Open your Kubuntu terminal and run:
+#### How to Copy your SSH Key from Your Local Terminal:
+Open your terminal and print your `.pem` key:
 
 ```bash
-cat ~/.ssh/pkb-aws-password.pem
+cat ~/.ssh/<your-ec2-key>.pem
 ```
 
 Copy the entire output, including:
@@ -131,7 +133,7 @@ Paste this complete block as the value for `EC2_SSH_KEY` and click **Add secret*
 
 ## 1.3 Step 2 — Create the Automated CI Workflow (`ci.yml`)
 
-The Continuous Integration (CI) workflow runs automatically on GitHub's cloud servers. It checks that your Python code has valid syntax and that your React frontend compiles without errors.
+The Continuous Integration (CI) workflow runs automatically on GitHub's cloud servers. It verifies backend Python compilation and runs the full `pytest` suite (427+ unit, route, scenario, and security tests using in-memory SQLite and mocks) alongside frontend Vitest unit tests and the Vite production build.
 
 Create the file `.github/workflows/ci.yml` in your repository:
 
@@ -140,55 +142,52 @@ name: CI Quality Gate
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, "feature/**", "fix/**" ]
   pull_request:
     branches: [ main ]
 
 jobs:
   backend-checks:
-    name: Backend Lint & Test
+    name: Backend Syntax & Pytest
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
         with:
           python-version: "3.12"
-          cache: "pip"
+          enable-cache: true
 
       - name: Install Backend Dependencies
         working-directory: ./backend
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+        run: uv sync --frozen
 
       - name: Verify Backend Compilation & Syntax
         working-directory: ./backend
-        run: |
-          python -m compileall app/ main.py
+        run: uv run python -m compileall app/ main.py
 
-      - name: Run Backend Unit Tests
+      - name: Run Full Backend Test Suite
         working-directory: ./backend
         env:
-          # Dummy values for CI unit tests (no real cloud credentials needed)
+          # Safe CI test values (tests use in-memory SQLite + mocks; no cloud keys needed)
+          APP_ENV: test
+          OTP_DELIVERY_MODE: console
           SECRET_KEY: test_jwt_secret_key_ci_only_dummy
           DATABASE_URL: sqlite:///./test.db
           QDRANT_HOST: http://localhost:6333
-          QDRANT_API_KEY: dummy_test_key
+          QDRANT_API_KEY: ""
           AWS_ACCESS_KEY_ID: dummy_aws_id
           AWS_SECRET_ACCESS_KEY: dummy_aws_secret
           AWS_REGION: eu-north-1
           S3_BUCKET_NAME: dummy-bucket
-          GEMINI_API_KEY: dummy_gemini_key
-          GEMINI_GENERATION_MODEL: gemini-3.1-flash-lite
-        run: |
-          pytest -v tests/ -k "not integration and not live" || echo "Unit test suite completed."
+          GEMINI_API_KEY: ""
+        run: uv run pytest -v
 
   frontend-checks:
-    name: Frontend Build Check
+    name: Frontend Test & Build
     runs-on: ubuntu-latest
 
     steps:
@@ -204,19 +203,24 @@ jobs:
 
       - name: Install Frontend Dependencies
         working-directory: ./frontend
-        run: |
-          npm ci
+        run: npm ci
+
+      - name: Run Frontend Unit Tests (Vitest)
+        working-directory: ./frontend
+        run: npm run test
 
       - name: Verify Frontend Production Build
         working-directory: ./frontend
-        run: |
-          npm run build
+        run: npm run build
 ```
 
+> [!NOTE]
+> `npm run lint` is intentionally omitted from CI until `frontend/eslint.config.js` is updated to handle JSX component usage (`react/jsx-uses-vars`).
+
 ### What This Workflow Guarantees:
-1. **Zero AWS Cost:** Runs entirely inside GitHub's free tier cloud runners.
-2. **Never Contacts EC2:** If your EC2 instance is stopped, this job still succeeds without errors.
-3. **Catches Syntax Errors:** If you introduce a broken JSX tag or broken Python import, the CI pipeline fails with a clear red mark in GitHub.
+1. **Zero AWS Cost:** Runs entirely inside GitHub's free-tier cloud runners without Docker services or cloud credentials.
+2. **Never Contacts EC2:** If your EC2 instance is stopped, CI still runs cleanly on every PR and branch push.
+3. **Strict Quality Gate:** Any failing `pytest` test, Vitest test, Python syntax error, or broken Vite build immediately fails the check (no `|| echo` masking).
 
 ---
 
@@ -262,20 +266,20 @@ jobs:
             echo "Deployment Note: ${{ github.event.inputs.deployment_note }}"
             echo "=========================================="
 
-            # 1. Navigate to project root
-            cd ~/Personal_Knowledge_Base || { echo "Directory not found!"; exit 1; }
+            # 1. Navigate to project root on EC2
+            cd ~/swan-drive || { echo "Directory not found!"; exit 1; }
 
             # 2. Pull the latest tested commits from Git
             echo "📥 Pulling latest commits from branch main..."
             git fetch origin main
             git reset --hard origin/main
 
-            # 3. Rebuild and launch the backend Docker container
+            # 3. Rebuild and launch the production backend Docker container (docker-compose.yml)
             echo "🐳 Rebuilding and restarting pkb-backend container..."
             docker compose --env-file ./others/.env up -d --build
 
-            # 4. Run database schema migrations
-            echo "🗄️ Running Alembic database migrations on AWS RDS..."
+            # 4. Run PostgreSQL Alembic schema migrations
+            echo "🗄️ Running Alembic database migrations..."
             docker compose --env-file ./others/.env exec -T backend alembic upgrade head
 
             # 5. Verify local health check
@@ -312,11 +316,11 @@ Follow this exact procedure whenever you want to release an update to your live 
 ┌────────────────────────────────────────────────────────┐
 │               RELEASE DAY PROCEDURAL RUNBOOK           │
 └────────────────────────────────────────────────────────┘
-  [1] Develop & test locally in Kubuntu
+  [1] Develop & test locally (see CONTRIBUTING.md)
        │
-  [2] Push changes to GitHub (git push origin main)
+  [2] Push feature branch & open PR to `main`
        │
-  [3] Verify CI Quality Gate passes (Green Checkmark ✔️)
+  [3] Verify CI Quality Gate passes (Green Checkmark ✔️) & merge PR
        │
   [4] Open AWS Console -> EC2 -> Start Instance
        │
@@ -331,15 +335,16 @@ Follow this exact procedure whenever you want to release an update to your live 
 
 ### Detailed Steps:
 
-1. **Step 1 — Push your code:**
-   In your local Kubuntu terminal:
+1. **Step 1 — Push your feature branch & merge via PR:**
+   In your local terminal:
    ```bash
-   git add .
-   git commit -m "feat: your new feature"
-   git push origin main
+   git add <modified-files>
+   git commit -m "feat(scope): your new feature"
+   git push -u origin feature/your-feature-name
    ```
+   Open a Pull Request into `main` on GitHub.
 2. **Step 2 — Verify CI:**
-   Open GitHub $\rightarrow$ **Actions** tab. Wait 1–2 minutes until the **CI Quality Gate** shows a green checkmark (`✔️ Backend Lint & Test`, `✔️ Frontend Build Check`).
+   Wait 1–2 minutes until the **CI Quality Gate** shows a green checkmark (`✔️ Backend Syntax & Pytest`, `✔️ Frontend Test & Build`), then merge the PR into `main`.
 3. **Step 3 — Start your EC2 Instance:**
    Open the AWS Management Console $\rightarrow$ **EC2 $\rightarrow$ Instances**.
    - Select your backend instance.
@@ -362,18 +367,18 @@ Follow this exact procedure whenever you want to release an update to your live 
 
 Once the GitHub Action completes successfully, verify that the application is operating correctly:
 
-1. **External API Ping Test (from Local Kubuntu):**
+1. **External API Ping Test (from your local terminal):**
    ```bash
-   curl -s http://<YOUR_EC2_ELASTIC_IP>/system/ping
+   curl -s https://api.swandrive.me/system/ping
    ```
    *Expected output:*
    ```json
    {"status":"ok","message":"pong"}
    ```
 2. **Frontend Test (in your browser):**
-   - Open your live Vercel URL: `https://personal-knowledge-base-blue.vercel.app`
-   - Log into Swan Drive.
-   - Upload a test document in **My Drive**.
+   - Open your live Vercel URL: `https://swandrive.me`
+   - Log into **Swan Drive**.
+   - Upload a test document in **Swan Drive**.
    - Ask a question in **Swan AI** to confirm that streaming RAG responses and document retrieval work.
 
 ---
@@ -383,7 +388,7 @@ Once the GitHub Action completes successfully, verify that the application is op
 If a bad commit causes an unexpected runtime bug on production, you can roll back instantly:
 
 ### Method A: Git Revert (Recommended)
-In your local Kubuntu terminal:
+In your local terminal:
 ```bash
 git revert HEAD
 git push origin main
@@ -394,11 +399,11 @@ Then trigger the **Deploy Backend to AWS EC2** workflow in GitHub Actions. The p
 If GitHub is unreachable or you need an instant emergency fix:
 1. SSH into your EC2 instance:
    ```bash
-   ssh -i ~/.ssh/pkb-aws-password.pem ubuntu@<YOUR_EC2_ELASTIC_IP>
+   ssh -i ~/.ssh/<your-ec2-key>.pem ubuntu@<YOUR_EC2_ELASTIC_IP>
    ```
 2. Revert to the previous git commit and rebuild:
    ```bash
-   cd ~/Personal_Knowledge_Base
+   cd ~/swan-drive
    git checkout HEAD~1
    docker compose --env-file ./others/.env up -d --build
    ```
@@ -440,7 +445,7 @@ In personal hobby projects, manual SSH deployments feel quick. But in profession
 
 | Problem Without CI/CD | How CI/CD Solves It |
 | :--- | :--- |
-| **"It works on my laptop!"**<br>Developers forget to commit a newly installed library or file. It works on their machine, but crashes on the server. | **Clean-Room Verification:** CI tests code on a brand-new, clean virtual machine in the cloud. If a dependency is missing from `requirements.txt`, CI fails immediately before reaching the server. |
+| **"It works on my laptop!"**<br>Developers forget to commit a newly installed library or file. It works on their machine, but crashes on the server. | **Clean-Room Verification:** CI tests code on a brand-new, clean virtual machine in the cloud. If a dependency is missing from `pyproject.toml` / `uv.lock`, CI fails immediately before reaching the server. |
 | **Human Error & Fatigue:**<br>Typing commands into production at 10 PM leads to missed migrations, typos, or accidental deletions. | **Deterministic Execution:** The pipeline executes the exact same verified script every single time without typos or skipped steps. |
 | **Multi-Developer Overwrites:**<br>Developer A and Developer B SSH into the same server and overwrite each other's files. | **Single Source of Truth:** Developers never touch the server directly. Only merged commits in Git can trigger a release. |
 | **Audit Trail & Rollback History:**<br>Nobody knows who deployed what version or when the bug was introduced. | **Complete History:** Every deployment has a timestamp, the exact commit hash, a changelog, and a record of who clicked the deploy button. |
@@ -538,7 +543,7 @@ Agent software consumes 100 MB–200 MB of RAM continuously, which is wasteful o
 ### How `appleboy/ssh-action` Works (Agentless):
 * It requires **zero agent software** on your EC2 instance.
 * It uses the standard OpenSSH protocol that is already built into Linux.
-* When you click "Deploy", the GitHub cloud runner acts as an SSH client (just like your Kubuntu laptop does), connects securely to `<YOUR_EC2_ELASTIC_IP>` over port 22 using your `.pem` key, runs the deployment commands, and closes the connection.
+* When you click "Deploy", the GitHub cloud runner acts as an SSH client (just like your local terminal does), connects securely to `<YOUR_EC2_ELASTIC_IP>` over port 22 using your `.pem` key, runs the deployment commands, and closes the connection.
 * Your server uses zero extra memory when not deploying.
 
 ---
@@ -551,7 +556,7 @@ Notice that in Swan Drive, we do **not** need to deploy the frontend to EC2:
 | :--- | :--- | :--- | :--- |
 | **Frontend (React / Vite)** | **Vercel** | Serverless Edge Network | **Automatic on Git Push:** Vercel listens to GitHub commits on `main`, runs `npm run build`, and distributes static assets to global CDNs automatically. |
 | **Backend (FastAPI / Gunicorn)** | **AWS EC2 (`t3.micro`)** | Containerized Docker Compose | **Manual CI/CD Button:** GitHub Actions connects via SSH when you start EC2, pulls code, rebuilds the Docker container, and runs Alembic migrations. |
-| **API Communication** | **Vercel Serverless Rewrites** | [`frontend/vercel.json`](file:///home/dell/Sun_Development/projects/Personal_Knowledge_Base/frontend/vercel.json) | Routes `/backend/:path*` to `http://<YOUR_EC2_ELASTIC_IP>/:path*` seamlessly without mixed-content errors. |
+| **API Communication** | **Vercel Serverless Rewrites** | [`frontend/vercel.json`](../../frontend/vercel.json) | Routes `/backend/:path*` to `https://api.swandrive.me/:path*` seamlessly without mixed-content errors. |
 
 ---
 
@@ -559,9 +564,9 @@ Notice that in Swan Drive, we do **not** need to deploy the frontend to EC2:
 
 Before deploying any feature to production, review this quick mental checklist:
 
-- [ ] **Code Quality:** All unit tests pass locally before pushing.
+- [ ] **Code Quality:** All `uv run pytest` and `npm run test` checks pass locally before pushing.
 - [ ] **No Secrets in Git:** No `.env` files or hardcoded API keys are staged in `git status`.
-- [ ] **Dependencies Tracked:** Any new Python library added is listed in `backend/requirements.txt` and `backend/pyproject.toml`.
+- [ ] **Dependencies Tracked:** Any new Python library added is locked in `backend/pyproject.toml`, `backend/uv.lock`, and `backend/requirements.txt`.
 - [ ] **Database Migrations:** Any new SQLAlchemy model change has a corresponding migration file generated via `alembic revision --autogenerate -m "description"`.
 - [ ] **CI Quality Gate:** GitHub Actions displays a green checkmark `✔️` on the commit before starting the server.
 - [ ] **Server State:** AWS EC2 instance is set to **Running** in AWS Console before clicking the **Run workflow** button.
