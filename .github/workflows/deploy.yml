@@ -1,0 +1,78 @@
+name: Deploy Backend to AWS EC2
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployment_note:
+        description: "Reason / Note for this deployment (Optional)"
+        required: false
+        default: "Manual production release"
+
+jobs:
+  deploy:
+    name: Deploy Container to EC2
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Connect to EC2 via SSH and Deploy
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOYMENT_NOTE: ${{ github.event.inputs.deployment_note }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 10m
+          envs: DEPLOYMENT_NOTE
+          script: |
+            set -euo pipefail
+
+            echo "=========================================="
+            echo "🚀 Starting Automated Deployment on EC2"
+            echo "Deployment Note: ${DEPLOYMENT_NOTE:-Manual production release}"
+            echo "=========================================="
+
+            # 1. Navigate to project root on EC2
+            cd ~/Personal_Knowledge_Base || { echo "❌ Directory ~/Personal_Knowledge_Base not found!"; exit 1; }
+
+            # 2. Verify production environment file exists before touching containers
+            [ -f ./others/.env ] || { echo "❌ Missing ./others/.env file!"; exit 1; }
+
+            # 3. Safely update repository (fast-forward only, never destroys local state)
+            echo "📥 Fetching and fast-forwarding branch main..."
+            git fetch origin main
+            git switch main
+            git pull --ff-only origin main
+
+            # 4. Rebuild and launch the production backend Docker container (docker-compose.yml)
+            echo "🐳 Rebuilding and restarting pkb-backend container..."
+            docker compose --env-file ./others/.env up -d --build --remove-orphans
+
+            # 5. Run Alembic database migrations
+            echo "🗄️ Running Alembic database migrations..."
+            docker compose --env-file ./others/.env exec -T backend alembic upgrade head
+
+            # 6. Verify local health check with retry loop (t3.micro startup allowance)
+            echo "🩺 Verifying internal application health..."
+            HEALTH_OK=0
+            for i in $(seq 1 15); do
+              if curl -fsS http://127.0.0.1:8000/system/ping >/dev/null; then
+                HEALTH_OK=1
+                break
+              fi
+              sleep 2
+            done
+
+            if [ "$HEALTH_OK" -eq 1 ]; then
+              echo "✅ Health check passed! HTTP 200 OK"
+              # Clean up only dangling (<none>) build layers to save disk space safely
+              docker image prune -f
+              echo "🎉 Deployment successfully completed!"
+            else
+              echo "❌ Health check failed after 30s"
+              echo "Fetching last 30 container log lines:"
+              docker compose --env-file ./others/.env logs --tail=30 backend
+              exit 1
+            fi
