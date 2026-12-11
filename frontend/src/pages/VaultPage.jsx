@@ -404,11 +404,13 @@ function VaultPage() {
 
     setDeleting(true)
     try {
-      await deleteFile(docToDelete.fileId)
+      const deletedId = docToDelete.fileId
+      await deleteFile(deletedId)
       setDeleteConfirmOpen(false)
       const docName = docToDelete.title || docToDelete.filename
       setDocToDelete(null)
-      loadDocuments()
+      setDocuments((prev) => prev.filter((d) => d.fileId !== deletedId))
+      setTotalDocsCount((prev) => Math.max(0, prev - 1))
       showToast(`Document "${docName}" permanently deleted.`, 'success')
     } catch (err) {
       console.error('Failed to delete document:', err)
@@ -416,7 +418,7 @@ function VaultPage() {
     } finally {
       setDeleting(false)
     }
-  }, [docToDelete, loadDocuments, showToast])
+  }, [docToDelete, showToast])
 
   // Handle document upload directly to S3 storage via presigned URL
   const handleUpload = useCallback(async () => {
@@ -478,10 +480,16 @@ function VaultPage() {
         showToast('File uploaded successfully. Document processing started.', 'success')
         setLastUploadedKey(key)
         setFile(null)
-        loadDocuments()
 
         if (verifyRes.metadata) {
+          setDocuments((prev) => [
+            verifyRes.metadata,
+            ...prev.filter((d) => d.fileId !== verifyRes.metadata.fileId),
+          ])
+          setTotalDocsCount((prev) => prev + 1)
           handleStartEdit(verifyRes.metadata)
+        } else {
+          loadDocuments()
         }
       } else {
         throw new Error('Upload verification failed. File not found in storage.')
