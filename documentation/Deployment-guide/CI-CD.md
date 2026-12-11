@@ -253,6 +253,8 @@ jobs:
     steps:
       - name: Connect to EC2 via SSH and Deploy
         uses: appleboy/ssh-action@v1.2.0
+        env:
+          DEPLOYMENT_NOTE: ${{ github.event.inputs.deployment_note }}
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ${{ secrets.EC2_USER }}
@@ -260,40 +262,55 @@ jobs:
           port: 22
           timeout: 60s
           command_timeout: 10m
+          envs: DEPLOYMENT_NOTE
           script: |
+            set -euo pipefail
+
             echo "=========================================="
             echo "🚀 Starting Automated Deployment on EC2"
-            echo "Deployment Note: ${{ github.event.inputs.deployment_note }}"
+            echo "Deployment Note: ${DEPLOYMENT_NOTE:-Manual production release}"
             echo "=========================================="
 
             # 1. Navigate to project root on EC2
-            cd ~/swan-drive || { echo "Directory not found!"; exit 1; }
+            cd ~/Personal_Knowledge_Base || { echo "❌ Directory ~/Personal_Knowledge_Base not found!"; exit 1; }
 
-            # 2. Pull the latest tested commits from Git
-            echo "📥 Pulling latest commits from branch main..."
+            # 2. Verify production environment file exists before touching containers
+            [ -f ./others/.env ] || { echo "❌ Missing ./others/.env file!"; exit 1; }
+
+            # 3. Safely update repository (fast-forward only, never destroys local state)
+            echo "📥 Fetching and fast-forwarding branch main..."
             git fetch origin main
-            git reset --hard origin/main
+            git switch main
+            git pull --ff-only origin main
 
-            # 3. Rebuild and launch the production backend Docker container (docker-compose.yml)
+            # 4. Rebuild and launch the production backend Docker container (docker-compose.yml)
             echo "🐳 Rebuilding and restarting pkb-backend container..."
-            docker compose --env-file ./others/.env up -d --build
+            docker compose --env-file ./others/.env up -d --build --remove-orphans
 
-            # 4. Run PostgreSQL Alembic schema migrations
+            # 5. Run Alembic database migrations
             echo "🗄️ Running Alembic database migrations..."
             docker compose --env-file ./others/.env exec -T backend alembic upgrade head
 
-            # 5. Verify local health check
+            # 6. Verify local health check with retry loop (t3.micro startup allowance)
             echo "🩺 Verifying internal application health..."
-            sleep 3
-            HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/system/ping)
+            HEALTH_OK=0
+            for i in $(seq 1 15); do
+              if curl -fsS http://127.0.0.1:8000/system/ping >/dev/null; then
+                HEALTH_OK=1
+                break
+              fi
+              sleep 2
+            done
 
-            if [ "$HEALTH" -eq 200 ]; then
+            if [ "$HEALTH_OK" -eq 1 ]; then
               echo "✅ Health check passed! HTTP 200 OK"
+              # Clean up only dangling (<none>) build layers to save disk space safely
+              docker image prune -f
               echo "🎉 Deployment successfully completed!"
             else
-              echo "❌ Health check failed with status code $HEALTH"
+              echo "❌ Health check failed after 30s"
               echo "Fetching last 30 container log lines:"
-              docker compose logs --tail=30 backend
+              docker compose --env-file ./others/.env logs --tail=30 backend
               exit 1
             fi
 ```
@@ -302,9 +319,13 @@ jobs:
 - `workflow_dispatch:` Enables the manual button on GitHub.
 - `secrets.EC2_HOST`: Injects your Elastic IP without hardcoding it in the YAML file.
 - `key: ${{ secrets.EC2_SSH_KEY }}`: Injects your `.pem` key into the SSH session.
-- `git reset --hard origin/main`: Forces the server codebase to match the repository cleanly, discarding any accidental local edits on the server.
+- `envs: DEPLOYMENT_NOTE`: Passes the workflow input as an environment variable instead of interpolating it directly into the bash script, preventing command injection.
+- `set -euo pipefail`: Aborts the deployment immediately if any command fails, an unset variable is referenced, or a piped command errors.
+- `cd ~/Personal_Knowledge_Base`: Uses the original EC2 project directory name (`Personal_Knowledge_Base`), matching [`deploy-1.2.md`](./deploy-1.2.md).
+- `git pull --ff-only origin main`: Safely fast-forwards `main` without creating merge commits or destructively wiping local files (unlike `git reset --hard`).
+- `docker compose --env-file ./others/.env up -d --build --remove-orphans`: Rebuilds and restarts the `backend` container while cleaning up any removed services.
 - `exec -T`: The `-T` flag disables pseudo-terminal allocation, which is required when running Docker commands non-interactively in automated scripts.
-- `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/system/ping`: Tests the API locally on the server. If it returns 200, the pipeline finishes green. If it fails, it prints container logs and marks the pipeline as failed.
+- `curl -fsS http://127.0.0.1:8000/system/ping` (retry loop): Polls the local API up to 30 seconds so `t3.micro` container startup doesn't cause false failures. On success, `docker image prune -f` safely removes only dangling `<none>` images without touching active images or volumes.
 
 ---
 
@@ -403,7 +424,7 @@ If GitHub is unreachable or you need an instant emergency fix:
    ```
 2. Revert to the previous git commit and rebuild:
    ```bash
-   cd ~/swan-drive
+   cd ~/Personal_Knowledge_Base
    git checkout HEAD~1
    docker compose --env-file ./others/.env up -d --build
    ```

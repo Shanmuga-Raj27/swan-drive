@@ -16,6 +16,7 @@ from app.services.AI.rag_vector_service import ensure_rag_collection
 from app.services.cache.redis_cache import ping_redis, close_redis_client
 from app.workers.indexing_worker import recover_and_backfill_unindexed_files
 
+logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 

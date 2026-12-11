@@ -154,7 +154,10 @@ function KnowledgeBase({ userId }) {
         setSnackbar({ severity: 'error', message: result.error })
       }
     } catch (err) {
-      const aborted = err.name === 'CanceledError' || err.code === 'ERR_CANCELED'
+      const aborted =
+        err.name === 'AbortError' ||
+        err.name === 'CanceledError' ||
+        err.code === 'ERR_CANCELED'
       if (aborted) return
       setMessages((prev) =>
         prev.map((m, i) =>

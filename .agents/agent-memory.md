@@ -13,26 +13,27 @@ Swan Drive is a cloud-native personal document workspace and conversational Know
 | :--- | :--- | :--- | :--- |
 | **Backend Framework** | FastAPI | `fastapi>=0.141.1` (Python `>=3.12`) | Async REST API, Pydantic validation (`pydantic>=2.13.4`, `pydantic-settings>=2.15.0`), SSE streaming (`/rag/query`) |
 | **ASGI / WSGI Server** | Uvicorn + Gunicorn | `uvicorn>=0.52.4`, `gunicorn>=26.2.0` | `gunicorn -k uvicorn.workers.UvicornWorker -w 2 -b 0.0.0.0:8000 main:app` |
-| **Relational Database** | AWS RDS MySQL 8.0 | `PyMySQL>=1.2.0`, `SQLAlchemy>=2.0.52` | User auth, file metadata, RAG chunk staging, corpus revisions. Pool size: 20, max overflow: 40 |
+| **Relational Database** | Prisma Postgres (PostgreSQL) | `psycopg[binary]>=3.2.0`, `SQLAlchemy>=2.0.52` | User auth, file metadata, RAG chunk staging, corpus revisions. PgBouncer transaction pooling (`pooled.db.prisma.io`, `prepare_threshold=None`, `sslmode=require`) |
 | **Database Migrations** | Alembic | `alembic>=1.19.1` | Automated versioned schema migrations (`backend/alembic/versions`) |
-| **Auth & Cryptography** | Argon2id + JWT | `pwdlib[argon2]>=0.3.1`, `argon2-cffi>=25.1.0`, `python-jose>=3.5.0` | Argon2id password hashing, JWT bearer tokens (HS256, 30-min expiry) |
+| **Auth & Cryptography** | Argon2id + JWT | `pwdlib[argon2]>=0.3.1`, `argon2-cffi>=25.1.0`, `pyjwt>=2.9.0` | Argon2id password hashing, JWT bearer tokens (HS256, 30-min expiry) |
 | **Email Service (OTP)** | Resend REST API | `httpx>=0.28.1` | Transactional email delivery for 6-digit verification OTP codes during registration and resend |
 | **Vector Database** | Qdrant Cloud | `qdrant-client>=1.19.0` | Collections: `document_vault` (file metadata) & `document_chunks_v1` (RAG chunks), 768d Cosine |
 | **Embeddings** | Google Gemini API | `google-genai>=2.20.0` | Model: `gemini-embedding-2` (768 dimensions, Cosine distance) |
 | **LLM Generation** | Google Gemini API | `google-genai>=2.20.0` (Client) | Multi-model fallback list: `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-2.5-flash-lite`, `gemini-3-flash`, `gemma-4-26b-a4b-it` |
 | **Cache Layer** | Upstash Redis (REST) | `httpx>=0.28.1`, `upstash-redis>=1.9.0` | Fail-open RAG answer caching (TTL: 86400s / 24h), rate limiting |
-| **Object Storage** | AWS S3 / Backblaze B2 | `boto3>=1.43.82`, `botocore>=1.43.82` | Direct client PUT/GET presigned URLs (expiry: 3600s upload, 300s view) |
+| **Object Storage** | AWS S3 (Prod) / B2 & MinIO (Dev) | `boto3>=1.43.82`, `botocore>=1.43.82` | Direct client PUT/GET presigned URLs (expiry: 3600s upload, 300s view). Production uses AWS S3 only; Backblaze B2 / MinIO are dev-only |
 | **Document Processing**| PyMuPDF + Custom Extr. | `pymupdf>=1.28.2` | Multi-format parsers: PDF, DOCX, XLSX, CSV, TSV, MD, TXT, LOG, RTF (50MB max file size) |
 | **Inspection & Admin** | Streamlit | `streamlit>=1.63.0` | Developer / evaluation playground (`backend/streamlit_app/app.py`) |
 | **Backend Testing** | Pytest | `pytest>=9.1.1` | Unit, route integration, scenario, security, and AI retrieval test suites |
 | **Frontend UI** | React 19 + Vite | `react==^19.2.8`, `react-dom==^19.2.8`, `vite==^8.2.2` | Single Page Application (SPA), dynamic tab view switching, SEO title management |
 | **Component Library** | MUI Material UI 9 | `@mui/material==^9.3.1`, `@mui/icons-material==^9.3.1`, `@emotion/react==^11.14.0`, `@emotion/styled==^11.14.1` | Strictly MUI `sx` prop + design tokens (`theme.js`), zero CSS/SCSS files |
 | **Markdown & Citations**| React Markdown | `react-markdown==^10.1.0`, `remark-gfm==^4.0.1` | Markdown response rendering with interactive source citation pills |
-| **Frontend HTTP** | Axios | `axios==^1.19.0` | Centralized Axios client, JWT authorization interceptor, 401 token eviction, manual SSE streaming parser |
+| **Frontend HTTP & Streaming** | Axios + Fetch (`ReadableStream`) | `axios==^1.19.0`, native `fetch` | Centralized Axios client (`axiosClient.js`) with JWT interceptor & 401 eviction; native `fetch` + `ReadableStream` in `ragApi.js` for incremental SSE token streaming |
 | **Frontend Analytics** | Vercel Analytics | `@vercel/analytics==^2.0.1` | Telemetry and web vitals tracking |
 | **Frontend Testing** | Vitest | `vitest==^5.0.0` | Unit tests for API parsers, RAG selection rules, and history persistence |
 | **Frontend Hosting** | Vercel Edge CDN | Serverless SPA hosting | Edge proxy rewrite: `/backend/:path*` -> `https://api.swandrive.me/:path*` |
 | **Backend Compute** | AWS EC2 `t3.micro` | Ubuntu Linux + Docker Compose | Single `pkb-backend` container on port 8000 behind host Nginx reverse proxy |
+| **CI/CD** | GitHub Actions (CI Only) | `.github/workflows/ci.yml` | Automated CI only (backend `compileall` + `pytest` with SQLite/mocks; frontend Vitest + Vite build). Automated CD (`deploy.yml`) is not implemented yet |
 
 ---
 
@@ -283,9 +284,9 @@ Personal_Knowledge_Base/
 | **RAG Streaming Query Route (`/rag/query`)**| `backend/app/apis/routes/rag_routes.py` |
 | **RAG Document Routes (`/documents/*`)**| `backend/app/apis/routes/rag_document_routes.py` |
 | **System Health & Metrics Routes (`/system/*`)** | `backend/app/apis/routes/system.py` |
-| **SQLAlchemy Engine, Connection Pool & Session** | `backend/app/database/database.py` |
+| **Prisma Postgres / PgBouncer Engine & Session** | `backend/app/database/database.py` |
 | **Relational ORM Models (`User`, `FileMetadata`, `DocumentChunk`, `UserCorpusState`)** | `backend/app/database/db_models.py` |
-| **AWS S3 / B2 Presigned URLs & IO** | `backend/app/services/AWS/s3_service.py` |
+| **AWS S3 (Prod) / B2 (Dev) Presigned URLs & IO** | `backend/app/services/AWS/s3_service.py` |
 | **Upstash Redis REST Client** | `backend/app/services/cache/redis_cache.py` |
 | **File Metadata Qdrant Vector Search** | `backend/app/services/AI/vector_service.py` |
 | **RAG Chunk Qdrant Collection Guard**| `backend/app/services/AI/rag_vector_service.py` |
@@ -343,11 +344,11 @@ Personal_Knowledge_Base/
     ┌─────────┼──────────────────────────┬─────────────────────────┬─────────────────────────┐
     │         │                          │                         │                         │
     ▼         ▼                          ▼                         ▼                         ▼
-[AWS RDS] [AWS S3 / B2]           [Qdrant Cloud]            [Upstash Redis]           [Resend API]
-(MySQL 8) (Object Store)          (Vector Store)            (Serverless REST)         (Email Service)
-• Users   • Presigned PUT/GET     • document_vault          • Fail-open answer cache  • Verification OTPs
-• Files   • Raw Document Bytes    • document_chunks_v1      • Cache key with rev      • HTML templates
-• Chunks                          • 768d Cosine             • TTL: 86400s (24h)
+[Prisma]  [AWS S3]                  [Qdrant Cloud]            [Upstash Redis]           [Resend API]
+(Postgres)(Prod Object Store)       (Vector Store)            (Serverless REST)         (Email Service)
+• Users   • Presigned PUT/GET       • document_vault          • Fail-open answer cache  • Verification OTPs
+• Files   • Raw Document Bytes      • document_chunks_v1      • Cache key with rev      • HTML templates
+• Chunks  • (B2/MinIO dev only)     • 768d Cosine             • TTL: 86400s (24h)
 • Rev
     │
     ├─────────────────► [Google Gemini API]
@@ -364,8 +365,8 @@ Personal_Knowledge_Base/
 
 ### Ingestion & Indexing Pipeline (`rag_worker.py` + `indexing_service.py`)
 1. **Trigger:** `POST /files/upload-complete` or `POST /documents` enqueues background worker task.
-2. **Atomic Claim:** Worker claims file in MySQL (`indexing_status = EXTRACTING`, preventing concurrent duplicate runs).
-3. **Download & Bounded Read:** Streams file bytes from S3/B2 up to 50 MB limit (`read_object_bytes_limited`).
+2. **Atomic Claim:** Worker claims file in PostgreSQL (`indexing_status = EXTRACTING`, preventing concurrent duplicate runs).
+3. **Download & Bounded Read:** Streams file bytes from AWS S3 (or B2/MinIO in dev) up to 50 MB limit (`read_object_bytes_limited`).
 4. **Multi-Format Extraction (`document_processor.py`):**
    - `.pdf`: PyMuPDF (`pdf_extractor.py`) extracts clean page text and page numbers.
    - `.docx`, `.doc`: `docx_extractor.py` extracts structured paragraphs and sections.
@@ -375,7 +376,7 @@ Personal_Knowledge_Base/
    - Strips repeated headers/footers, normalizes unicode and whitespace.
    - Builds continuous word stream preserving source page boundaries.
    - Chunks text at **800 words** with **100-word overlap** (`words-800-overlap-100-v1`).
-6. **MySQL Staging (`persistence.py`):** Chunks written to `document_chunks` table with `index_version = active_index_version + 1`. Not active yet.
+6. **PostgreSQL Staging (`persistence.py`):** Chunks written to `document_chunks` table with `index_version = active_index_version + 1`. Not active yet.
 7. **Embedding Generation (`embedding.py`):**
    - Calls `gemini-embedding-2` with `task_type="RETRIEVAL_DOCUMENT"`, dimension **768**.
    - Batched in chunks of 64 with exponential backoff (`RAG_BACKOFF_BASE=1.0`, max 5 retries).
@@ -385,7 +386,7 @@ Personal_Knowledge_Base/
    - Upsert with resume support: skips already-upserted vectors on retry.
 9. **Zero-Downtime Cutover:**
    - Verifies Qdrant point count matches staged chunk count.
-   - In a single short MySQL transaction: updates `FileMetadata.active_index_version`, sets `indexing_status="completed"`, and increments `UserCorpusState.corpus_revision`.
+   - In a single short PostgreSQL transaction: updates `FileMetadata.active_index_version`, sets `indexing_status="completed"`, and increments `UserCorpusState.corpus_revision`.
    - Corpus revision increment immediately invalidates old cached RAG answers.
    - Asynchronously purges obsolete vectors from Qdrant for earlier index versions.
 
@@ -398,13 +399,13 @@ Personal_Knowledge_Base/
    - Embeds question with `task_type="RETRIEVAL_QUERY"" using `gemini-embedding-2` (768d).
    - Searches Qdrant `document_chunks_v1` with filter `{user_id, file_id IN file_ids, index_version}`. Top K default: 6 (max 20), Cosine threshold: 0.35.
 4. **Hydration & Post-Processing:**
-   - Hydrates chunk `clean_text` from MySQL in a single batch query (preserves vector rank).
+   - Hydrates chunk `clean_text` from PostgreSQL in a single batch query (preserves vector rank).
    - Deduplicates overlapping hits; caps max contribution to 3 chunks per file.
    - Fits into context token budget (3000 tokens ≈ 12,000 characters).
 5. **Streaming Generation (`generation.py`):**
    - Wraps chunks into explicit `SOURCE id=<uuid> file=<name> pages=<p> ... END SOURCE` blocks.
    - System instruction enforces strictly answering from source blocks and citing valid chunk IDs as `id=<chunk_id>`. Sources are treated as untrusted data.
-   - Calls Google GenAI SDK `client.aio.models.generate_content_stream()` with dynamic model fallback routing: `gemini-3.1-flash-lite` -> `gemini-3.5-flash-lite` -> `gemini-2.5-flash-lite` -> `gemini-3-flash` -> `gemma-4-26b-a4b-it`.
+   - Calls Google GenAI SDK `client.aio.models.generate_content_stream()` with dynamic model fallback routing: `gemini-3.1-flash-lite` -> `gemini-3.5-flash-lite` -> `gemini-2.5-flash-lite` -> `gemini-3-flash` -> `gemma-4-26b-a4b-it`, and logs the active model at `INFO` level (`logging.basicConfig(level=logging.INFO)` in `backend/main.py`).
    - Yields SSE events: `data: {"type": "token", "text": "..."}`.
 6. **Citation Validation & Cache Write:**
    - Validates all citations in generated answer against retrieved chunk IDs; strips hallucinated IDs.
@@ -413,9 +414,9 @@ Personal_Knowledge_Base/
 
 ---
 
-## 5. Database Design (MySQL 8 via SQLAlchemy)
+## 5. Database Design (PostgreSQL via Prisma Postgres & SQLAlchemy)
 
-Engine: InnoDB, Charset: utf8mb4. Migrations managed by Alembic.
+Managed PostgreSQL (Prisma Postgres) with `psycopg[binary]`. Migrations managed by Alembic.
 
 ### Core Tables & Schemas
 
@@ -475,12 +476,12 @@ user_corpus_state
 
 ## 6. Cloud & External Services Integration
 
-### AWS Infrastructure
+### AWS & Database Infrastructure
 - **AWS EC2 (`t3.micro`, Ubuntu):** Hosts backend compute inside single Docker container (`pkb-backend`). Memory footprint ~150MB. Nginx reverse proxies port 80 to container port 8000.
-- **AWS RDS (MySQL 8.0 Free Tier):** Dedicated DB instance, connection pool size: 20, max overflow: 40, pool recycle: 1800s, pre-ping enabled.
-- **AWS S3 / Backblaze B2:** Object store for uploaded documents.
-  - Development/Testing uses Backblaze B2 (`AWS_ENDPOINT_URL` set).
-  - Production uses AWS S3 (Standard, region `eu-north-1`).
+- **Prisma Postgres (Cloud PostgreSQL):** Managed PostgreSQL (`db.prisma.io` / `pooled.db.prisma.io`) via `psycopg[binary]`. Uses TLS (`sslmode=require`), disables psycopg prepared statements (`prepare_threshold=None`) for PgBouncer transaction pooling, with `pool_pre_ping=True`.
+- **AWS S3 (Production) / Backblaze B2 & MinIO (Dev Only):** Object store for uploaded documents.
+  - **Production** uses **AWS S3 only** (Standard, region `eu-north-1`).
+  - **Development / Local Testing** uses Backblaze B2 (`AWS_ENDPOINT_URL` set) or local MinIO (`docker-compose.local.yml`).
   - Storage pattern: `uploads/{uuid4}_{sanitized_filename}`.
   - Direct presigned PUT upload; backend never buffers heavy binaries in memory.
 
@@ -516,17 +517,17 @@ user_corpus_state
   - Provides `selected` documents array, `addDocs`, `removeDoc`, and `clear`.
   - Backed by pure business logic in `ragService.js` (enforces max 5 documents, only `INDEXED` status).
 - **Vault Page (`VaultPage.jsx`):**
-  - Owns file list, pagination (limit 15), search bar (`SearchHeader`), metadata editing (`EditMetadataDialog`), and deletion dialog (`DeleteConfirmDialog`).
+  - Owns file list, pagination (limit 15), search bar (`SearchHeader`), metadata editing (`EditMetadataDialog` with `savingMetadata` loading guard and direct state update from `PATCH` response), and deletion dialog (`DeleteConfirmDialog`).
   - Batch selection toolbar (`SelectionToolbar`) enables multi-file selection and "Add to Swan AI" transfer.
 - **Swan AI Knowledge Base (`KnowledgeBase.jsx`):**
   - Conversational chat UI grounded in selected documents.
-  - Drives SSE streaming via `streamRagQuery()` in `ragApi.js`.
+  - Drives incremental SSE streaming via `streamRagQuery()` (`fetch` + `ReadableStream`) in `ragApi.js`.
   - Displays streaming tokens, sources accordion, and verified citations in `RagMessageBubble` using `react-markdown` and `remark-gfm`.
   - Chat history persisted per-user in localStorage via `ragHistoryService.js`.
 
 ### Strict Styling & Separation of Concerns
 - **React MUI Only:** All layout and styles use `@mui/material` components, theme design tokens, and the `sx` prop. Zero custom `.css`/`.scss` files.
-- **Decoupled API Layer:** React components never make direct Axios calls or format query payloads. All networking is isolated in `src/apis/` and pure domain rules in `src/services/`.
+- **Decoupled API Layer:** React components never make direct Axios/fetch calls or format query payloads. All networking is isolated in `src/apis/` (`axiosClient` for REST, native `fetch` + `ReadableStream` for RAG SSE streaming in `ragApi.js`) and pure domain rules in `src/services/`.
 
 ---
 
@@ -549,13 +550,17 @@ user_corpus_state
   [Docker Container: pkb-backend]
   (gunicorn -k uvicorn.workers.UvicornWorker -w 2 -b 0.0.0.0:8000 main:app)
               │
-              ├── AWS RDS MySQL (Port 3306)
+              ├── Prisma Postgres (PostgreSQL, TLS/5432)
               ├── Qdrant Cloud (HTTPS: 443 / 6333)
               ├── Upstash Redis (HTTPS: 443)
-              ├── AWS S3 (HTTPS: 443)
+              ├── AWS S3 (HTTPS: 443, Production)
               ├── Resend API (HTTPS: 443)
               └── Google Gemini API (HTTPS: 443)
 ```
+
+### CI/CD Status
+- **Automated CI Only (`.github/workflows/ci.yml`):** Runs on GitHub Ubuntu runners on pushes (`main`, `feature/**`, `fix/**`) and PRs to `main`. Executes backend `compileall` + `pytest` (using SQLite/mocks) and frontend Vitest + `npm run build`.
+- **Manual CD (`deploy.yml`):** Documented in `documentation/Deployment-guide/CI-CD.md` but not implemented yet.
 
 ### Build & Startup Commands
 - **Local / Container Backend Startup:**

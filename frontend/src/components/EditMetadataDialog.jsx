@@ -33,6 +33,7 @@ export default function EditMetadataDialog({
   setTagInput,
   onAddTag,
   onRemoveTag,
+  saving = false,
   onSave,
 }) {
   const theme = useTheme()
@@ -293,6 +294,7 @@ export default function EditMetadataDialog({
       <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
         <Button
           onClick={onClose}
+          disabled={saving}
           sx={{ color: theme.palette.text.secondary, fontWeight: 600, '&:hover': { color: '#0A0A0A' } }}
         >
           Cancel
@@ -300,6 +302,7 @@ export default function EditMetadataDialog({
         <Button
           variant="contained"
           onClick={onSave}
+          disabled={saving}
           sx={{
             backgroundColor: '#0284C7', // Water Blue
             color: '#FFFFFF',
@@ -310,7 +313,7 @@ export default function EditMetadataDialog({
             '&:hover': { backgroundColor: '#0369A1', boxShadow: 'none' },
           }}
         >
-          Save Changes
+          {saving ? 'Saving...' : 'Save Changes'}
         </Button>
       </DialogActions>
     </Dialog>

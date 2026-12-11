@@ -1,4 +1,4 @@
-import axiosClient from './axiosClient'
+import { getToken, clearToken } from '../services/authService'
 
 /**
  * frontend/src/apis/ragApi.js
@@ -64,17 +64,47 @@ export function parseRagSse(body) {
 }
 
 /**
- * Stream a RAG answer from POST /rag/query over SSE.
+ * Apply a single SSE line to the accumulated stream state and notify `onToken`.
  *
- * Uses axios with `responseType: 'text'` and a 60s timeout. The axiosClient
- * response interceptor unwraps `response.data`, which for a text response is
- * the raw SSE body. We then parse it line-by-line and drive `onToken` with the
- * progressively-accumulated answer so the UI can re-render as parsing proceeds.
- * The outer promise resolves once the full body has been consumed.
+ * @param {string} line Raw SSE line (without trailing newline).
+ * @param {{ answer: string, sources: Array<object>, diagnostics: object, error?: string }} state
+ * @param {(text: string) => void} [onToken]
+ */
+function _applySseLine(line, state, onToken) {
+  const trimmed = line.replace(/\r$/, '')
+  if (!trimmed.startsWith('data: ')) return
+
+  const payloadJson = trimmed.slice('data: '.length).trim()
+  if (!payloadJson) return
+
+  let event
+  try {
+    event = JSON.parse(payloadJson)
+  } catch {
+    // Malformed line: skip without throwing.
+    return
+  }
+
+  if (event.type === 'token' && typeof event.text === 'string') {
+    state.answer += event.text
+    if (typeof onToken === 'function') onToken(state.answer)
+  } else if (event.type === 'final') {
+    state.sources = Array.isArray(event.sources) ? event.sources : []
+    state.diagnostics =
+      event.diagnostics && typeof event.diagnostics === 'object'
+        ? event.diagnostics
+        : {}
+  } else if (event.type === 'error') {
+    state.error = event.detail || 'Answer generation failed mid-stream.'
+  }
+}
+
+/**
+ * Stream a RAG answer from POST /rag/query over SSE using fetch() + ReadableStream.
  *
- * This is the documented fire-and-forget MVP (Phase 8 §5.2): rendering happens
- * progressively as line parsing advances. Genuine incremental per-chunk network
- * streaming would require fetch() + a ReadableStream reader; not needed here.
+ * Uses native fetch() instead of Axios because browser XHR buffers text
+ * responses until the stream closes. Reads chunks incrementally as they arrive
+ * and invokes `onToken` with the progressively-accumulated answer.
  *
  * @param {{ question: string, file_ids?: number[], top_k?: number, score_threshold?: number }} payload
  * @param {(text: string) => void} onToken Called with each accumulated answer text.
@@ -82,36 +112,98 @@ export function parseRagSse(body) {
  * @returns {Promise<{ answer: string, sources: Array<object>, diagnostics: object, error?: string }>}
  */
 export async function streamRagQuery(payload, onToken, signal) {
-  const response = await axiosClient.post('/rag/query', payload, {
-    responseType: 'text',
-    timeout: 60000,
-    signal,
-  })
-
-  const body = String(response)
-
-  // Parse the full body while driving the live-update callback progressively.
-  const events = parseSseEvents(body)
-  let answer = ''
-  let sources = []
-  let diagnostics = {}
-  let error
-
-  for (const event of events) {
-    if (event.type === 'token' && typeof event.text === 'string') {
-      answer += event.text
-      if (typeof onToken === 'function') onToken(answer)
-    } else if (event.type === 'final') {
-      sources = Array.isArray(event.sources) ? event.sources : []
-      diagnostics = event.diagnostics && typeof event.diagnostics === 'object'
-        ? event.diagnostics
-        : {}
-    } else if (event.type === 'error') {
-      error = event.detail || 'Answer generation failed mid-stream.'
-    }
+  const baseUrl = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/$/, '')
+  const headers = {
+    'Content-Type': 'application/json',
+    Accept: 'text/event-stream',
+  }
+  const token = getToken()
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
   }
 
-  return { answer, sources, diagnostics, ...(error ? { error } : {}) }
+  const controller = new AbortController()
+  const onCallerAbort = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort()
+    } else {
+      signal.addEventListener('abort', onCallerAbort, { once: true })
+    }
+  }
+  const timeoutId = setTimeout(() => controller.abort(), 60000)
+
+  try {
+    const response = await fetch(`${baseUrl}/rag/query`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      signal: controller.signal,
+    })
+
+    if (response.status === 401) {
+      clearToken()
+      if (typeof window !== 'undefined') {
+        window.location.reload()
+      }
+      throw { message: 'Session expired. Please sign in again.', status: 401 }
+    }
+
+    if (!response.ok) {
+      let data = null
+      try {
+        data = await response.json()
+      } catch {
+        // Non-JSON error body; fall back to statusText.
+      }
+      throw {
+        message: data?.detail || response.statusText || 'Request failed.',
+        status: response.status,
+        data,
+      }
+    }
+
+    const state = { answer: '', sources: [], diagnostics: {} }
+
+    if (!response.body || typeof response.body.getReader !== 'function') {
+      const body = await response.text()
+      for (const line of String(body).split(/\r?\n/)) {
+        _applySseLine(line, state, onToken)
+      }
+      return state
+    }
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder('utf-8')
+    let buffer = ''
+
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+
+      buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+
+      for (const line of lines) {
+        _applySseLine(line, state, onToken)
+      }
+    }
+
+    buffer += decoder.decode()
+    if (buffer) {
+      for (const line of buffer.split('\n')) {
+        _applySseLine(line, state, onToken)
+      }
+    }
+
+    return state
+  } finally {
+    clearTimeout(timeoutId)
+    if (signal) {
+      signal.removeEventListener('abort', onCallerAbort)
+    }
+  }
 }
 
 /**

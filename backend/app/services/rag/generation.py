@@ -135,6 +135,7 @@ async def generate_answer_stream(
                 contents=user_content,
                 config=config,
             )
+            logger.info("Swan AI streaming with model=%s", model)
             async for chunk in stream:
                 if chunk.text:
                     has_yielded = True

@@ -69,6 +69,7 @@ function VaultPage() {
   const [file, setFile] = useState(null)
   const [uploading, setUploading] = useState(false)
   const [verifying, setVerifying] = useState(false)
+  const [savingMetadata, setSavingMetadata] = useState(false)
   const [viewLoading, setViewLoading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState(null)
@@ -360,7 +361,7 @@ function VaultPage() {
 
   // Submit metadata changes to database
   const handleSaveMetadata = useCallback(async () => {
-    if (!editingDoc) return
+    if (!editingDoc || savingMetadata) return
 
     const finalTitle = editTitle.trim().slice(0, 100)
     const finalDescription = editDescription.trim().slice(0, 255)
@@ -371,20 +372,25 @@ function VaultPage() {
       return
     }
 
+    setSavingMetadata(true)
     try {
-      await updateFileMetadata(editingDoc.fileId, {
+      const updatedDoc = await updateFileMetadata(editingDoc.fileId, {
         title: finalTitle,
         description: finalDescription,
         tags: tagsString
       })
+      setDocuments((prev) =>
+        prev.map((d) => (d.fileId === updatedDoc.fileId ? { ...d, ...updatedDoc } : d))
+      )
       setEditOpen(false)
-      loadDocuments()
       showToast('Document metadata updated successfully.', 'success')
     } catch (err) {
       console.error('Failed to save metadata:', err)
       showToast(err.message || 'Failed to update metadata.', 'error')
+    } finally {
+      setSavingMetadata(false)
     }
-  }, [editingDoc, editTitle, editDescription, editTags, loadDocuments, showToast])
+  }, [editingDoc, savingMetadata, editTitle, editDescription, editTags, showToast])
 
   // Handle prompting deletion modal
   const handlePromptDelete = useCallback((doc) => {
@@ -764,7 +770,7 @@ function VaultPage() {
       {/* Metadata Customization Modal */}
       <EditMetadataDialog
         open={editOpen}
-        onClose={() => setEditOpen(false)}
+        onClose={() => { if (!savingMetadata) setEditOpen(false) }}
         editingDoc={editingDoc}
         editTitle={editTitle}
         setEditTitle={setEditTitle}
@@ -775,6 +781,7 @@ function VaultPage() {
         setTagInput={setTagInput}
         onAddTag={handleAddTag}
         onRemoveTag={handleRemoveTag}
+        saving={savingMetadata}
         onSave={handleSaveMetadata}
       />
 
