@@ -21,7 +21,7 @@ Swan Drive is a cloud-native personal document workspace and conversational Know
 | **Embeddings** | Google Gemini API | `google-genai>=2.20.0` | Model: `gemini-embedding-2` (768 dimensions, Cosine distance) |
 | **LLM Generation** | Google Gemini API | `google-genai>=2.20.0` (Client) | Multi-model fallback list: `gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`, `gemini-2.5-flash-lite`, `gemini-3-flash`, `gemma-4-26b-a4b-it` |
 | **Cache Layer** | Upstash Redis (REST) | `httpx>=0.28.1`, `upstash-redis>=1.9.0` | Fail-open RAG answer caching (TTL: 86400s / 24h), rate limiting |
-| **Object Storage** | AWS S3 (Prod) / B2 & MinIO (Dev) | `boto3>=1.43.82`, `botocore>=1.43.82` | Direct client PUT/GET presigned URLs (expiry: 3600s upload, 300s view). Production uses AWS S3 only; Backblaze B2 / MinIO are dev-only |
+| **Object Storage** | AWS S3 (Prod) / B2 & SeaweedFS (Dev) | `boto3>=1.43.82`, `botocore>=1.43.82` | Direct client PUT/GET presigned URLs (expiry: 3600s upload, 300s view). Production uses AWS S3 only; Backblaze B2 / SeaweedFS are dev-only |
 | **Document Processing**| PyMuPDF + Custom Extr. | `pymupdf>=1.28.2` | Multi-format parsers: PDF, DOCX, XLSX, CSV, TSV, MD, TXT, LOG, RTF (50MB max file size) |
 | **Inspection & Admin** | Streamlit | `streamlit>=1.63.0` | Developer / evaluation playground (`backend/streamlit_app/app.py`) |
 | **Backend Testing** | Pytest | `pytest>=9.1.1` | Unit, route integration, scenario, security, and AI retrieval test suites |
@@ -258,7 +258,9 @@ Personal_Knowledge_Base/
 │   │   └── frontend_test_report_1.md      # Vitest execution log (39/39 passed)
 │   └── test_summary.md                    # Consolidated QA testing summary for recruiters & contributors
 ├── others/                                # Configuration templates & environment files
-│   └── .env.example                       # Documented environment variable template
+│   ├── .env.example                       # Documented production environment variable template
+│   ├── .env.local.example                 # Local Docker contributor environment template
+│   └── seaweedfs-s3.json                  # Local SeaweedFS S3 IAM credentials config
 ├── Contributions/                         # Developer guidelines & contribution docs
 ├── documentation/                         # Project architecture, plans & tech specs
 ├── project-images/                        # System screenshots & UI mockups
@@ -348,7 +350,7 @@ Personal_Knowledge_Base/
 (Postgres)(Prod Object Store)       (Vector Store)            (Serverless REST)         (Email Service)
 • Users   • Presigned PUT/GET       • document_vault          • Fail-open answer cache  • Verification OTPs
 • Files   • Raw Document Bytes      • document_chunks_v1      • Cache key with rev      • HTML templates
-• Chunks  • (B2/MinIO dev only)     • 768d Cosine             • TTL: 86400s (24h)
+• Chunks  • (B2/SeaweedFS dev only) • 768d Cosine             • TTL: 86400s (24h)
 • Rev
     │
     ├─────────────────► [Google Gemini API]
@@ -366,7 +368,7 @@ Personal_Knowledge_Base/
 ### Ingestion & Indexing Pipeline (`rag_worker.py` + `indexing_service.py`)
 1. **Trigger:** `POST /files/upload-complete` or `POST /documents` enqueues background worker task.
 2. **Atomic Claim:** Worker claims file in PostgreSQL (`indexing_status = EXTRACTING`, preventing concurrent duplicate runs).
-3. **Download & Bounded Read:** Streams file bytes from AWS S3 (or B2/MinIO in dev) up to 50 MB limit (`read_object_bytes_limited`).
+3. **Download & Bounded Read:** Streams file bytes from AWS S3 (or B2/SeaweedFS in dev) up to 50 MB limit (`read_object_bytes_limited`).
 4. **Multi-Format Extraction (`document_processor.py`):**
    - `.pdf`: PyMuPDF (`pdf_extractor.py`) extracts clean page text and page numbers.
    - `.docx`, `.doc`: `docx_extractor.py` extracts structured paragraphs and sections.
@@ -479,9 +481,9 @@ user_corpus_state
 ### AWS & Database Infrastructure
 - **AWS EC2 (`t3.micro`, Ubuntu):** Hosts backend compute inside single Docker container (`pkb-backend`). Memory footprint ~150MB. Nginx reverse proxies port 80 to container port 8000.
 - **Prisma Postgres (Cloud PostgreSQL):** Managed PostgreSQL (`db.prisma.io` / `pooled.db.prisma.io`) via `psycopg[binary]`. Uses TLS (`sslmode=require`), disables psycopg prepared statements (`prepare_threshold=None`) for PgBouncer transaction pooling, with `pool_pre_ping=True`.
-- **AWS S3 (Production) / Backblaze B2 & MinIO (Dev Only):** Object store for uploaded documents.
+- **AWS S3 (Production) / Backblaze B2 & SeaweedFS (Dev Only):** Object store for uploaded documents.
   - **Production** uses **AWS S3 only** (Standard, region `eu-north-1`).
-  - **Development / Local Testing** uses Backblaze B2 (`AWS_ENDPOINT_URL` set) or local MinIO (`docker-compose.local.yml`).
+  - **Development / Local Testing** uses Backblaze B2 (`AWS_ENDPOINT_URL` set) or local SeaweedFS (`docker-compose.local.yml`).
   - Storage pattern: `uploads/{uuid4}_{sanitized_filename}`.
   - Direct presigned PUT upload; backend never buffers heavy binaries in memory.
 

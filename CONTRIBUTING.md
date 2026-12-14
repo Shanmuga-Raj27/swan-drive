@@ -62,7 +62,7 @@ Default values in [`others/.env.local.example`](others/.env.local.example) work 
 - **PostgreSQL:** `localhost:5432` (`swandrive` / `swandrive_dev` / `personal_knowledge_base`)
 - **Qdrant:** `http://localhost:6333` (unauthenticated local mode)
 - **Redis:** `redis://localhost:6379/0`
-- **MinIO (S3-compatible):** `http://localhost:9000` (API) & `http://localhost:9001` (Console, credentials `minioadmin` / `minioadmin`, bucket `swandrive-local` auto-created with CORS for `http://localhost:5173` and `http://127.0.0.1:5173`)
+- **SeaweedFS (S3-compatible):** `http://localhost:8333` (S3 API, credentials `seaweedadmin` / `seaweedadmin` via `others/seaweedfs-s3.json`, bucket `swandrive-local` auto-created with CORS for `http://localhost:5173` and `http://127.0.0.1:5173`)
 - **OTP Mode:** `APP_ENV=development` and `OTP_DELIVERY_MODE=console`
 - **Frontend API URL:** `VITE_API_URL=http://localhost:8000` (keep this as `http://localhost:8000` locally, not `/backend`)
 
@@ -78,7 +78,7 @@ From the repository root:
 docker compose -f docker-compose.local.yml up -d
 ```
 
-Wait until all services (`postgres`, `qdrant`, `redis`, `minio`) are healthy and `minio-init` has completed:
+Wait until all services (`postgres`, `qdrant`, `redis`, `seaweedfs`) are healthy and `seaweedfs-init` has completed:
 
 ```bash
 docker compose -f docker-compose.local.yml ps
@@ -135,7 +135,7 @@ Swan Drive runs the full two-step registration flow (`POST /auth/register` → R
 
 ### 8. Known Local Behavior & Caveats
 
-- **`.docx` Online Preview:** Clicking **View** on a `.docx` file opens `https://view.officeapps.live.com/op/view.aspx?src=...`, which is a Microsoft cloud service and cannot fetch `http://localhost:9000` MinIO presigned URLs. Viewing `.pdf`, `.md`, `.txt`, and other browser-native files works directly.
+- **`.docx` Online Preview:** Clicking **View** on a `.docx` file opens `https://view.officeapps.live.com/op/view.aspx?src=...`, which is a Microsoft cloud service and cannot fetch `http://localhost:8333` SeaweedFS presigned URLs. Viewing `.pdf`, `.md`, `.txt`, and other browser-native files works directly.
 - **Prefer Cloud Free Tiers Instead of Docker?** Follow [`Contributions/Project Rules & Overview/local-setup-guide.md`](Contributions/Project%20Rules%20&%20Overview/local-setup-guide.md).
 
 ---

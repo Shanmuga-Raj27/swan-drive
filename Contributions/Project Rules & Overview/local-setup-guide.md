@@ -10,7 +10,7 @@ You can run the entire **Swan Drive** stack at **zero cost** using either of the
 
 | Setup Option | Best For | Services Used | Env Template | Guide |
 | :--- | :--- | :--- | :--- | :--- |
-| **Option 1: Full Local Docker Setup (Recommended)** | Fastest onboarding with **no external accounts** needed for DB, storage, vector DB, cache, or OTP emails | Docker (`postgres`, `qdrant`, `redis`, `minio`) via [`docker-compose.local.yml`](../../docker-compose.local.yml) + optional `--profile fullstack` backend | [`others/.env.local.example`](../../others/.env.local.example) | **[Contributing Guide](../../CONTRIBUTING.md)** |
+| **Option 1: Full Local Docker Setup (Recommended)** | Fastest onboarding with **no external accounts** needed for DB, storage, vector DB, cache, or OTP emails | Docker (`postgres`, `qdrant`, `redis`, `seaweedfs`) via [`docker-compose.local.yml`](../../docker-compose.local.yml) + optional `--profile fullstack` backend | [`others/.env.local.example`](../../others/.env.local.example) | **[Contributing Guide](../../CONTRIBUTING.md)** |
 | **Option 2: Free-Tier Cloud Setup** | Contributors who prefer not to run Docker containers for Qdrant, Redis, or S3 storage | Local/Prisma PostgreSQL + Backblaze B2 + Upstash Redis + Qdrant Cloud + Resend | [`others/.env.example`](../../others/.env.example) | **Walkthrough below** |
 
 > **Note on AI Features:** In both setups, authentication, file upload/view/delete, and SQL keyword fallback search work without a Gemini key. Add a free `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com) to enable semantic vector search and **Swan AI** RAG Q&A.
