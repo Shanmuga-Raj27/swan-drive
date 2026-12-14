@@ -78,23 +78,23 @@ services:
       start_period: 10s
 
   rustfs-init:
-    image: amazon/aws-cli:latest
+    image: curlimages/curl:latest
     container_name: swandrive-local-rustfs-init
     depends_on:
       rustfs:
         condition: service_healthy
     restart: "no"
-    environment:
-      AWS_ACCESS_KEY_ID: rustfsadmin
-      AWS_SECRET_ACCESS_KEY: rustfsadmin
-      AWS_DEFAULT_REGION: us-east-1
     entrypoint:
       - /bin/sh
       - -c
       - |
-        (aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket swandrive-local >/dev/null 2>&1 ||
-        aws --endpoint-url http://rustfs:9000 s3 mb s3://swandrive-local) &&
-        echo "RustFS bucket 'swandrive-local' is ready."
+        status=$$(curl -s -o /dev/null -w "%{http_code}" -X PUT "http://rustfs:9000/swandrive-local" --aws-sigv4 "aws:amz:us-east-1:s3" --user "rustfsadmin:rustfsadmin")
+        if [ "$$status" = "200" ] || [ "$$status" = "409" ]; then
+          echo "RustFS bucket 'swandrive-local' is ready (HTTP $$status)."
+        else
+          echo "Failed to create RustFS bucket 'swandrive-local' (HTTP $$status)." >&2
+          exit 1
+        fi
 
   backend:
     profiles: ["fullstack"]
