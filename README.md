@@ -101,7 +101,7 @@ flowchart TD
 
 Contributions, feedback, and suggestions are warmly welcomed! Whether you're fixing a bug, proposing a new feature, improving documentation, or optimizing RAG retrieval:
 
-- Read the **[Contributing & Local Setup Guide](CONTRIBUTING.md)** to spin up PostgreSQL, Qdrant, Redis, and SeaweedFS locally with `docker-compose.local.yml` (no cloud accounts required for core workflows).
+- Read the **[Contributing & Local Setup Guide](CONTRIBUTING.md)** to spin up PostgreSQL, Qdrant, Redis, and RustFS locally with `docker-compose.local.yml` (no cloud accounts required for core workflows).
 - Review the detailed topic guides in [`Contributions/`](Contributions/).
 
 1. **Fork** the repository
