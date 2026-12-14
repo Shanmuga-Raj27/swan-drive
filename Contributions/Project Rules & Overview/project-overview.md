@@ -35,7 +35,7 @@ You do **not** need years of professional experience to participate. Whether you
 ### Accessible Local Setup & Free Tiers
 Contributors can set up and run the entire stack locally with **zero cost**—either fully locally with Docker via `docker-compose.local.yml` or using free developer cloud tiers (Backblaze B2, Upstash Redis, Qdrant Cloud, local PostgreSQL or Prisma Postgres, Gemini API, and Resend). No credit card is required.
 
-For complete step-by-step instructions on git cloning, configuring `others/.env`, and running both backend and frontend, see the **[Contributing Guide](../../CONTRIBUTING.md)** and the **[Local Setup Guide](./local-setup-guide.md)**.
+For complete step-by-step instructions on git cloning, configuring `others/.env`, and running both backend and frontend, see the [Contributing Guide](../../CONTRIBUTING.md) and the [Local Setup Overview](../Local_setup_guide/local-setup-overview.md).
 
 Developers are also welcome to leverage any AI tools, coding assistants, and the Playwright MCP server to accelerate testing and development, provided they do so with caution and verify all changes against project standards.
 
@@ -71,8 +71,8 @@ Swan Drive uses a focused, modern technology stack:
 
 Swan Drive is actively developed and continuously improving. Features, documentation, and architecture patterns will evolve over time. We invite you to explore the other guides in this directory to get started:
 
-- [`CONTRIBUTING.md`](../../CONTRIBUTING.md) — Canonical contributor quick start (local Docker setup, coding rules, tests, and PR checklist).
-- [`local-setup-guide.md`](./local-setup-guide.md) — Local development setup comparing full Docker vs. free-tier cloud services.
+- [Contributing Guide](../../CONTRIBUTING.md) — Canonical contributor quick start (Git workflow, coding rules, tests, and PR checklist).
+- [Local Setup Overview](../Local_setup_guide/local-setup-overview.md) — Local development setup comparing full Docker ([fully_local.md](../Local_setup_guide/fully_local.md)) vs. free-tier cloud services ([free_cloud.md](../Local_setup_guide/free_cloud.md)).
 - [`project-rules.md`](./project-rules.md) — Contributor expectations, coding standards, and pull request guidelines.
 - [`frontend-guide.md`](../Frontend%20guide/frontend-guide.md) — Frontend architecture, Material UI design standards, and responsive UI conventions.
 - [`security-guide.md`](../Security%20guide/security-guide.md) — Responsible security reviews, reporting procedures, and testing guidelines.

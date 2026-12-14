@@ -261,6 +261,13 @@ Personal_Knowledge_Base/
 │   ├── .env.example                       # Documented production environment variable template
 │   └── .env.local.example                 # Local Docker contributor environment template
 ├── Contributions/                         # Developer guidelines & contribution docs
+│   ├── Local_setup_guide/
+│   │   ├── free_cloud.md                  # Production-style local setup using free-tier cloud APIs
+│   │   ├── fully_local.md                 # Full local Docker setup & common Docker commands
+│   │   └── local-setup-overview.md        # Local setup overview & comparison table
+│   └── Project Rules & Overview/
+│       ├── project-overview.md            # Project goals & architecture overview
+│       └── project-rules.md               # Branching, dependency & PR rules
 ├── documentation/                         # Project architecture, plans & tech specs
 ├── project-images/                        # System screenshots & UI mockups
 ├── docker-compose.yml                     # Production backend container config

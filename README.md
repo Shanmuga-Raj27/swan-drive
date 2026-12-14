@@ -101,8 +101,12 @@ flowchart TD
 
 Contributions, feedback, and suggestions are warmly welcomed! Whether you're fixing a bug, proposing a new feature, improving documentation, or optimizing RAG retrieval:
 
-- Read the **[Contributing & Local Setup Guide](CONTRIBUTING.md)** to spin up PostgreSQL, Qdrant, Redis, and RustFS locally with `docker-compose.local.yml` (no cloud accounts required for core workflows).
-- Review the detailed topic guides in [`Contributions/`](Contributions/).
+- Read the [Contributing Guide](CONTRIBUTING.md) for contributor guidelines, Git workflow, and repository navigation.
+- Explore the [Local Setup Guides](Contributions/Local_setup_guide/):
+  - [Local Setup Overview](Contributions/Local_setup_guide/local-setup-overview.md) — Compare local setup options
+  - [Fully Local Docker Setup](Contributions/Local_setup_guide/fully_local.md) — Run PostgreSQL, Qdrant, Redis, RustFS, and the backend locally with Docker
+  - [Free-Tier Cloud Setup](Contributions/Local_setup_guide/free_cloud.md) — Production-style local setup using free-tier cloud APIs + local/Prisma PostgreSQL
+- Browse all topic guides in the [Contributions Folder](Contributions/).
 
 1. **Fork** the repository
 2. **Create** your feature branch (`git checkout -b feature/amazing-feature`)

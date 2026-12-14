@@ -17,7 +17,7 @@ To ensure that the codebase remains clean, maintainable, and reliable for all le
 
 Swan Drive can be run locally at **zero cost**—either fully locally with Docker (`docker-compose.local.yml`) or using free developer cloud tiers (no credit card required).
 
-For step-by-step instructions, start with the **[Contributing Guide](../../CONTRIBUTING.md)** or refer to the **[Local Setup Guide](./local-setup-guide.md)**.
+For step-by-step instructions, start with the [Contributing Guide (CONTRIBUTING.md)](../../CONTRIBUTING.md) or refer to the [Local Setup Overview (local-setup-overview.md)](../Local_setup_guide/local-setup-overview.md).
 
 ---
 

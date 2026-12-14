@@ -1,46 +1,70 @@
 # Contributing to Swan Drive
 
-Thank you for your interest in contributing to **Swan Drive**! Swan Drive is an open-source, learning-oriented cloud document workspace and Retrieval-Augmented Generation (RAG) knowledge base. Whether you are fixing a bug, refining the UI, optimizing retrieval, improving documentation, or auditing security, your contributions are welcome.
+Thank you for your interest in contributing to **Swan Drive**! Swan Drive is an open-source cloud document workspace and Retrieval-Augmented Generation (RAG) knowledge base.
 
 ---
 
-## 📚 Guide Index
+## 📚 Repository & Guide Navigation
 
-This file is the canonical starting point for contributors. Detailed topic guides live in [`Contributions/`](Contributions/):
+Start here to navigate the contributor documentation in [Contributions Folder](Contributions/):
 
-- [`Contributions/Project Rules & Overview/project-overview.md`](Contributions/Project%20Rules%20&%20Overview/project-overview.md) — Project goals, architecture, and core capabilities
-- [`Contributions/Project Rules & Overview/project-rules.md`](Contributions/Project%20Rules%20&%20Overview/project-rules.md) — Branching rules, dependency discipline, and PR expectations
-- [`Contributions/Frontend guide/frontend-guide.md`](Contributions/Frontend%20guide/frontend-guide.md) — Material UI standards, visual identity, and verification checklist
-- [`Contributions/Security guide/security-guide.md`](Contributions/Security%20guide/security-guide.md) — Security review areas and responsible disclosure
-- [`Contributions/Project Rules & Overview/local-setup-guide.md`](Contributions/Project%20Rules%20&%20Overview/local-setup-guide.md) — Alternative zero-cost setup using free-tier cloud services (Backblaze B2, Upstash, Qdrant Cloud, Resend)
+- [Local Setup Guides Folder](Contributions/Local_setup_guide/)
+  - [Local Setup Overview](Contributions/Local_setup_guide/local-setup-overview.md) — Compare local development options
+  - [Fully Local Docker Setup Guide](Contributions/Local_setup_guide/fully_local.md) — Zero-cloud Docker setup (`postgres`, `qdrant`, `redis`, `rustfs`, `backend`) + common Docker operations
+  - [Free-Tier Cloud Setup Guide](Contributions/Local_setup_guide/free_cloud.md) — Production-style local dev using free cloud APIs + local/Prisma PostgreSQL
+- [Project Rules & Overview Folder](Contributions/Project%20Rules%20&%20Overview/)
+  - [Project Overview](Contributions/Project%20Rules%20&%20Overview/project-overview.md) — Project goals, architecture, and core capabilities
+  - [Project Rules](Contributions/Project%20Rules%20&%20Overview/project-rules.md) — Branching rules, dependency discipline, and PR expectations
+- [Frontend Guide](Contributions/Frontend%20guide/frontend-guide.md) — Material UI standards, visual identity, and verification checklist
+- [Security Guide](Contributions/Security%20guide/security-guide.md) — Security review areas and responsible disclosure
 
 ---
 
-## 🚀 Local Setup with Docker (Recommended)
-
-Run the entire backing infrastructure locally using [`docker-compose.local.yml`](docker-compose.local.yml) and [`others/.env.local.example`](others/.env.local.example) without needing Backblaze B2, Qdrant Cloud, Upstash, or Resend accounts.
-
-> **Note:** Keep [`docker-compose.yml`](docker-compose.yml) untouched—it is reserved for production backend deployment.
-
-### 1. Prerequisites
-
-- **Git**
-- **Docker** & **Docker Compose** (v2+)
-- **Python 3.12+** & **[`uv`](https://docs.astral.sh/uv/)** (for running the backend locally)
-- **Node.js (v18+ or v20+) & npm** (for running the frontend locally)
-
-### 2. Fork, Clone & Create a Feature Branch
+## 🌿 Git Workflow (Fork, Branch & Pull Request)
 
 Contributors must always work on a dedicated **feature branch**—never commit directly to or open PRs from `main`.
 
+### 1. Fork & Clone
+
+Clone your fork:
 ```bash
 git clone https://github.com/YOUR_GITHUB_USERNAME/swan-drive.git
-cd swan-drive
-git remote add upstream https://github.com/Shanmuga-Raj27/swan-drive.git
+```
 
+Enter the project directory:
+```bash
+cd swan-drive
+```
+
+Add the official upstream remote:
+```bash
+git remote add upstream https://github.com/Shanmuga-Raj27/swan-drive.git
+```
+
+Verify your remotes:
+```bash
+git remote -v
+```
+
+### 2. Sync `main` & Create a Branch
+
+Switch to `main`:
+```bash
 git switch main
+```
+
+Fetch upstream changes:
+```bash
 git fetch upstream
+```
+
+Fast-forward your local `main`:
+```bash
 git merge --ff-only upstream/main
+```
+
+Create and switch to your feature branch:
+```bash
 git switch -c feature/your-feature-name
 ```
 
@@ -50,93 +74,42 @@ Branch naming conventions:
 - `docs/<name>` — Documentation updates
 - `refactor/<name>` — Code restructuring without changing behavior
 
-### 3. Configure Local Environment
+### 3. Commit & Push
 
-Copy the local contributor template to `others/.env` (both the backend and Vite read from `others/.env`, and it is gitignored):
-
+Check modified files:
 ```bash
-cp others/.env.local.example others/.env
+git status
 ```
 
-Default values in [`others/.env.local.example`](others/.env.local.example) work out of the box with `docker-compose.local.yml`:
-- **PostgreSQL:** `localhost:5433` (`swandrive` / `swandrive_dev` / `personal_knowledge_base`)
-- **Qdrant:** `http://localhost:6343` (unauthenticated local mode)
-- **Redis:** `redis://localhost:6380/0`
-- **RustFS (S3-compatible):** `http://localhost:9010` (S3 API) & `http://localhost:9011` (Console, credentials `rustfsadmin` / `rustfsadmin`, bucket `swandrive-local` auto-created with CORS for `http://localhost:5173` and `http://127.0.0.1:5173`)
-- **OTP Mode:** `APP_ENV=development` and `OTP_DELIVERY_MODE=console`
-- **Frontend API URL:** `VITE_API_URL=http://localhost:8000` (keep this as `http://localhost:8000` locally, not `/backend`)
-
-#### Optional: Enable Semantic Search & Swan AI Chat (`GEMINI_API_KEY`)
-- **Without `GEMINI_API_KEY`:** Registration/OTP, login, file uploads/views/deletes, and **SQL keyword fallback search** all work locally. Background vector/RAG indexing will fail gracefully (`FAILED` / `FAILED_RETRYABLE`) until a key is provided.
-- **With `GEMINI_API_KEY`:** Get a free key at [Google AI Studio](https://aistudio.google.com) and set `GEMINI_API_KEY=...` in `others/.env` to enable `gemini-embedding-2` semantic search and streaming Swan AI RAG answers.
-
-### 4. Start Local Infrastructure
-
-From the repository root:
-
+Stage your changes:
 ```bash
-docker compose -f docker-compose.local.yml up -d
+git add <modified-files>
 ```
 
-Wait until all services (`postgres`, `qdrant`, `redis`, `rustfs`) are healthy and `rustfs-init` has completed:
-
+Commit with a clear message:
 ```bash
-docker compose -f docker-compose.local.yml ps
+git commit -m "feat(scope): concise description of changes"
 ```
 
-### 5. Run Migrations & Start the Backend
-
-In terminal 1:
-
+Push your feature branch to your fork:
 ```bash
-cd backend
-uv sync
-uv run alembic upgrade head
-uv run uvicorn main:app --host 127.0.0.1 --port 8000 --reload
+git push -u origin feature/your-feature-name
 ```
 
-- API base URL: `http://localhost:8000`
-- Swagger UI: `http://localhost:8000/docs`
-- Health check: `http://localhost:8000/system/ping`
+### 4. Open a Pull Request
+1. Open a Pull Request on GitHub from your fork's feature branch into `Shanmuga-Raj27/swan-drive` (`main`).
+2. Describe the problem solved, approach taken, and how you tested it.
 
-*(Alternative — Containerized Backend)*: If you prefer not to install Python/`uv` on your host (for example, for frontend-only work), run the optional `fullstack` profile instead of step 5:
+---
 
-```bash
-docker compose -f docker-compose.local.yml --profile fullstack up -d --build
-```
+## 🔐 Dev OTP Mode (Fixed `123456` / Console)
 
-### 6. Start the Frontend
+Swan Drive runs the full two-step registration flow (`POST /auth/register` → Redis HMAC staging → `POST /auth/verify-otp` atomic Lua verification) locally without needing real email delivery:
 
-In terminal 2:
+- **Fixed OTP (`dev_fixed`):** Set `APP_ENV=development`, `OTP_DELIVERY_MODE=dev_fixed`, and `DEV_FIXED_OTP=123456` in `others/.env` to always use `123456` during local testing.
+- **Console OTP (`console`):** Default in `others/.env.local.example`—logs the generated 6-digit OTP to backend logs (`docker compose -f docker-compose.local.yml logs -f backend` or your local Uvicorn terminal).
 
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open `http://localhost:5173`.
-
-### 7. Testing Registration & OTP Verification Locally
-
-Swan Drive runs the full two-step registration flow (`POST /auth/register` → Redis HMAC staging → `POST /auth/verify-otp` atomic Lua verification) locally without sending real emails:
-
-- **`OTP_DELIVERY_MODE=console` (default in `.env.local.example`):**
-  1. Register in the UI at `http://localhost:5173` (or via `/docs`).
-  2. Look in your backend terminal (or `docker compose -f docker-compose.local.yml logs -f backend` if using `--profile fullstack`) for:
-     ```text
-     WARNING: [DEV OTP] mode=console email=you@example.com otp=123456
-     ```
-  3. Enter that 6-digit code in the verification screen.
-- **`OTP_DELIVERY_MODE=dev_fixed` (optional):**
-  Set `OTP_DELIVERY_MODE=dev_fixed` in `others/.env` (with `APP_ENV=development`) to always generate `DEV_FIXED_OTP` (default `123456`) while still exercising Redis storage, HMAC hashing, cooldowns, and Lua verification.
-
-> **Production Guardrail:** Non-`resend` OTP modes are strictly blocked at startup and runtime whenever `APP_ENV=production`.
-
-### 8. Known Local Behavior & Caveats
-
-- **`.docx` Online Preview:** Clicking **View** on a `.docx` file opens `https://view.officeapps.live.com/op/view.aspx?src=...`, which is a Microsoft cloud service and cannot fetch `http://localhost:9010` RustFS presigned URLs. Viewing `.pdf`, `.md`, `.txt`, and other browser-native files works directly.
-- **Prefer Cloud Free Tiers Instead of Docker?** Follow [`Contributions/Project Rules & Overview/local-setup-guide.md`](Contributions/Project%20Rules%20&%20Overview/local-setup-guide.md).
+> **Production Guardrail:** `Non-resend` OTP modes are strictly blocked whenever `APP_ENV=production`.
 
 ---
 
@@ -172,7 +145,7 @@ Before committing or opening a pull request:
 cd backend
 uv run pytest
 
-# Frontend lint & unit tests
+# Frontend lint, unit tests & build
 cd frontend
 npm run lint
 npm run test
