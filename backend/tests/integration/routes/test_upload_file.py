@@ -199,7 +199,7 @@ def test_complete_upload_rejects_oversized_stored_object():
     assert response.status_code == 413
     assert "maximum upload size" in response.json()["detail"]
     mock_delete.assert_called_once_with("uploads/big.txt")
-    mock_db_session.delete.assert_called_once_with(mock_file)
+    assert mock_file.status == "failed"
     mock_db_session.commit.assert_called_once()
 
 
