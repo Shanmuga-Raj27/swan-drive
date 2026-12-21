@@ -105,7 +105,7 @@ def _get_presign_s3_client():
     return _s3_presign_client_instance
 
 
-def create_presigned_put_url(filename: str, content_type: str) -> dict:
+def create_presigned_put_url(filename: str, content_type: str, content_length: int | None = None) -> dict:
     """Generate a presigned PUT URL for direct S3 upload."""
     if not validate_mime_type(content_type):
         raise ValueError(f"Unsupported file type: {content_type}")
@@ -113,14 +113,18 @@ def create_presigned_put_url(filename: str, content_type: str) -> dict:
     key = generate_safe_key(filename)
     s3_client = _get_presign_s3_client()
 
+    params = {
+        "Bucket": settings.S3_BUCKET_NAME,
+        "Key": key,
+        "ContentType": content_type,
+    }
+    if content_length is not None:
+        # Sign the exact declared size so storage rejects a larger body.
+        params["ContentLength"] = content_length
     try:
         response = s3_client.generate_presigned_url(
             ClientMethod="put_object",
-            Params={
-                "Bucket": settings.S3_BUCKET_NAME,
-                "Key": key,
-                "ContentType": content_type,
-            },
+            Params=params,
             ExpiresIn=settings.S3_PRESIGNED_URL_EXPIRY,
         )
     except (ClientError, BotoCoreError) as exc:
@@ -248,8 +252,8 @@ def read_object_bytes_limited(key: str, max_bytes: int) -> bytes:
 
 
 # Non-blocking async wrappers to offload synchronous Boto3 I/O from FastAPI event loop
-async def async_create_presigned_put_url(filename: str, content_type: str) -> dict:
-    return await run_in_threadpool(create_presigned_put_url, filename, content_type)
+async def async_create_presigned_put_url(filename: str, content_type: str, content_length: int | None = None) -> dict:
+    return await run_in_threadpool(create_presigned_put_url, filename, content_type, content_length)
 
 
 async def async_create_presigned_get_url(key: str, expires_in: int = 300) -> dict:
