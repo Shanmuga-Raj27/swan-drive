@@ -16,6 +16,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.auth.auth_dependencies import get_current_user
+from app.core.config import settings
 from app.database import get_db
 from app.database.db_models import FileMetadata, User
 from app.schemas.enums import FileStatus, IndexingStatus
@@ -42,6 +43,11 @@ from app.workers.rag_worker import sync_rag_chunks_in_background
 
 logger = logging.getLogger(__name__)
 
+
+def _upload_too_large_detail() -> str:
+    max_mb = settings.MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+    return f"File exceeds the maximum upload size of {max_mb} MB."
+
 router = APIRouter(prefix="/files", tags=["files"])
 
 
@@ -52,11 +58,14 @@ async def get_upload_url(
     db: Session = Depends(get_db),
 ):
     """Generate a presigned S3 PUT URL and create a pending metadata record assigned to current user."""
+    if payload.file_size is not None and payload.file_size > settings.MAX_UPLOAD_SIZE_BYTES:
+        raise HTTPException(status_code=413, detail=_upload_too_large_detail())
     try:
         result = await run_in_threadpool(
             create_presigned_put_url,
             filename=payload.filename,
             content_type=payload.content_type,
+            content_length=payload.file_size,
         )
     except ValueError as exc:
         raise HTTPException(
@@ -116,6 +125,16 @@ async def complete_upload(
 
     try:
         meta = await run_in_threadpool(get_object_metadata, payload.key)
+        if meta["size_bytes"] > settings.MAX_UPLOAD_SIZE_BYTES:
+            # Authoritative check: the declared size may be omitted or wrong,
+            # so verify the stored object and remove it before rejecting.
+            try:
+                await run_in_threadpool(delete_s3_object, payload.key)
+            except Exception:
+                logger.exception("Failed to delete oversized upload %s", payload.key)
+            db.delete(db_file)
+            db.commit()
+            raise HTTPException(status_code=413, detail=_upload_too_large_detail())
         # Update database row to active
         db_file.status = FileStatus.ACTIVE.value
         db_file.size_bytes = meta["size_bytes"]
