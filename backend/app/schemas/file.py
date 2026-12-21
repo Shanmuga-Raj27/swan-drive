@@ -16,6 +16,7 @@ class FileUploadRequest(BaseModel):
 
     filename: str = Field(..., min_length=1, max_length=255)
     content_type: str = Field(..., alias="contentType")
+    file_size: Optional[int] = Field(default=None, alias="fileSize", gt=0)
 
 
 class PresignedUrlResponse(BaseModel):
