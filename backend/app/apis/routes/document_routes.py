@@ -125,15 +125,17 @@ async def complete_upload(
 
     try:
         meta = await run_in_threadpool(get_object_metadata, payload.key)
-        if meta["size_bytes"] > settings.MAX_UPLOAD_SIZE_BYTES:
+        if meta["size_bytes"] > settings.MAX_UPLOAD_SIZE_BYTES or meta["size_bytes"] <= 0:
             # Authoritative check: the declared size may be omitted or wrong,
             # so verify the stored object and remove it before rejecting.
             try:
                 await run_in_threadpool(delete_s3_object, payload.key)
             except Exception:
                 logger.exception("Failed to delete oversized upload %s", payload.key)
-            db.delete(db_file)
+            db_file.status = FileStatus.FAILED.value
             db.commit()
+            if meta["size_bytes"] <= 0:
+                raise HTTPException(status_code=400, detail="Uploaded file is empty.")
             raise HTTPException(status_code=413, detail=_upload_too_large_detail())
         # Update database row to active
         db_file.status = FileStatus.ACTIVE.value
