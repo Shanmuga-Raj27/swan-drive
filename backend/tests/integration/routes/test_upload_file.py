@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from main import app
 from app.database import get_db
 from app.auth.auth_dependencies import get_current_user
+from app.core.config import settings
 from app.database.db_models import FileMetadata, User
 
 client = TestClient(app)
@@ -127,6 +128,79 @@ def test_complete_upload_route_not_found():
         assert response.status_code == 404
         assert "Object not found in storage" in response.json()["detail"]
         assert mock_file.status == "failed"
+
+
+def test_upload_url_rejects_declared_size_over_limit():
+    with patch("app.apis.routes.document_routes.create_presigned_put_url") as mock_create:
+        response = client.post(
+            "/files/upload-url",
+            json={
+                "filename": "big.txt",
+                "contentType": "text/plain",
+                "fileSize": settings.MAX_UPLOAD_SIZE_BYTES + 1,
+            },
+        )
+
+    assert response.status_code == 413
+    assert "maximum upload size" in response.json()["detail"]
+    mock_create.assert_not_called()
+    mock_db_session.add.assert_not_called()
+
+
+def test_upload_url_accepts_declared_size_at_limit():
+    with patch("app.apis.routes.document_routes.create_presigned_put_url") as mock_create:
+        mock_create.return_value = {
+            "upload_url": "https://s3.example.com/uploads/123_test.txt",
+            "key": "uploads/123_test.txt",
+            "expires_in": 300,
+        }
+        response = client.post(
+            "/files/upload-url",
+            json={
+                "filename": "test.txt",
+                "contentType": "text/plain",
+                "fileSize": settings.MAX_UPLOAD_SIZE_BYTES,
+            },
+        )
+
+    assert response.status_code == 200
+    assert mock_create.call_args.kwargs["content_length"] == settings.MAX_UPLOAD_SIZE_BYTES
+
+
+def test_complete_upload_rejects_oversized_stored_object():
+    with patch("app.apis.routes.document_routes.get_object_metadata") as mock_meta, patch(
+        "app.apis.routes.document_routes.delete_s3_object"
+    ) as mock_delete:
+        mock_meta.return_value = {
+            "size_bytes": settings.MAX_UPLOAD_SIZE_BYTES + 1,
+            "content_type": "text/plain",
+        }
+        mock_file = FileMetadata(
+            fileid=100,
+            s3_key="uploads/big.txt",
+            filename="big.txt",
+            content_type="text/plain",
+            size_bytes=0,
+            status="pending",
+            title=None,
+            description=None,
+            tags=None,
+            userid=42,
+            created_at=datetime.now(timezone.utc),
+            updated_at=datetime.now(timezone.utc),
+        )
+        mock_db_session.query().filter().first.return_value = mock_file
+
+        response = client.post(
+            "/files/upload-complete",
+            json={"key": "uploads/big.txt"},
+        )
+
+    assert response.status_code == 413
+    assert "maximum upload size" in response.json()["detail"]
+    mock_delete.assert_called_once_with("uploads/big.txt")
+    mock_db_session.delete.assert_called_once_with(mock_file)
+    mock_db_session.commit.assert_called_once()
 
 
 def test_get_view_url_route_success():
