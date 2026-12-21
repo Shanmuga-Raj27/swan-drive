@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     S3_PUBLIC_ENDPOINT_URL: str | None = None
     S3_BUCKET_NAME: str
     S3_PRESIGNED_URL_EXPIRY: int = 3600
+    MAX_UPLOAD_SIZE_BYTES: int = Field(default=50 * 1024 * 1024, gt=0)
     CORS_ORIGINS: list[str] = [
         "https://swandrive.me",
         "https://www.swandrive.me",
