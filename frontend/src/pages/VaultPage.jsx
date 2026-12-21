@@ -442,7 +442,7 @@ function VaultPage() {
         if (!effectiveType) effectiveType = 'text/plain'
       }
 
-      const { uploadUrl, key } = await getUploadUrl(file.name, effectiveType)
+      const { uploadUrl, key } = await getUploadUrl(file.name, effectiveType, file.size)
 
       // Step 2: Upload file directly using XMLHttpRequest to track progress
       await new Promise((resolve, reject) => {
