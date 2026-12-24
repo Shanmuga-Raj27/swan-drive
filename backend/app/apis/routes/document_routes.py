@@ -116,6 +116,14 @@ async def complete_upload(
 
     try:
         meta = await run_in_threadpool(get_object_metadata, payload.key)
+        max_size_bytes = 50 * 1024 * 1024
+        if meta["size_bytes"] > max_size_bytes:
+            db_file.status = FileStatus.FAILED.value
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail="File size exceeds the 50 MB limit.",
+            )
         # Update database row to active
         db_file.status = FileStatus.ACTIVE.value
         db_file.size_bytes = meta["size_bytes"]
